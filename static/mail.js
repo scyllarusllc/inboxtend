@@ -34,7 +34,7 @@ async function taskFor(message) {
 async function renderMail(m) {
   document.title = (m.subject || '(No subject)') + ' · Inbox Tend';
   mailBox.replaceChildren();
-  const card = el('article', undefined, 'panel mail-card');
+  const card = el('article', undefined, 'panel mail-card' + (m.important ? ' important' : ''));
   const title = el('h1', m.subject || '(No subject)');
   if (m.important) { const star = icon('star'); star.classList.add('star-important'); star.title = 'Important'; title.prepend(star, document.createTextNode(' ')); }
   card.append(title);

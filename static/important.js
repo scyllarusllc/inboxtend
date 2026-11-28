@@ -25,7 +25,7 @@ function ruleRow(rule) {
 }
 
 function mailRow(m) {
-  const item = el('a', undefined, 'message' + (m.unread ? ' unread' : ''));
+  const item = el('a', undefined, 'message important' + (m.unread ? ' unread' : ''));
   item.href = '/user/mail/' + encodeURIComponent(m.id);
   const who = el('div', m.from || 'Unknown sender');
   const star = icon('star'); star.classList.add('star-important'); who.prepend(star, document.createTextNode(' '));

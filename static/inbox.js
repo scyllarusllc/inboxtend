@@ -318,6 +318,7 @@ async function selectMessage(id) {
   const body = mailBodyView(full);
   const person = personCard(full.person, full);
   const about = topicButtons(full.topics, code => { searchBox.value = 'topic:' + code; searchText = searchBox.value; reloadList(); window.scrollTo({top: 0, behavior: 'smooth'}); });
+  if (full.important) { const banner = el('div', undefined, 'important-banner'); banner.append(icon('star'), document.createTextNode('Important')); banner.firstChild.classList.add('star-important'); head.unshift(banner); }
   detail.replaceChildren(...head, ...(about ? [about] : []), ...(person ? [person] : []), body);
   const attachments = renderAttachments(full);
   if (currentGroup && currentGroup.kind === 'person' && currentGroup.messages.length > 1) {
@@ -756,6 +757,7 @@ function renderList(data) {
   if (!data.groups) {
     for (const m of shown) {
       const button = rowButton(m.id, m.id === selectedId, m.unread);
+      if (m.important) button.classList.add('important');
       if (fresh.has(m.id)) button.classList.add('fresh');
       openBlock(ageOfItem(m), button);
       button.append(subjectLine(m.subject, m.topics),
@@ -767,6 +769,7 @@ function renderList(data) {
   } else {
     for (const g of shown) {
       const button = rowButton(g.id, currentGroup && g.id === currentGroup.id, g.unread_count > 0);
+      if (g.messages.some(m => m.important)) button.classList.add('important');
       if (g.messages.some(m => fresh.has(m.id))) button.classList.add('fresh');
       openBlock(ageOfItem(g), button);
       const last = g.last;
