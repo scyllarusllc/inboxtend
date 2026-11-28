@@ -293,7 +293,7 @@ def _is_unread(r):
 def _row(r):
     return {'id':r['message_id'],'thread_id':r['thread_id'],'from':r['from_addr'],'to':r['to_addr'],
             'subject':r['subject'],'date':r['date_header'],'internal_date':r['internal_date'],'snippet':r['snippet'],
-            'has_full':bool(r['has_full']),
+            'has_full':bool(r['has_full']),'important':bool(r['important']) if 'important' in r.keys() else False,
             'direction':'sent' if '"SENT"' in (r['label_ids'] or '') else 'received','unread':_is_unread(r),
             'peer':r['peer_email'] if 'peer_email' in r.keys() else '',
             'account_id':r['account_id'] if 'account_id' in r.keys() else None}
@@ -489,7 +489,7 @@ def grouped_inbox(db,user_id,folder,view,search=None,account_id=None):
         return {'messages':cached_inbox(db,user_id,folder,search,account_id)}
     where, params = mailsearch.condition(search) if search else ('',[])
     rows = db.execute('SELECT m.account_id,m.message_id,m.thread_id,m.from_addr,m.to_addr,m.subject,m.date_header,m.snippet,m.internal_date,m.label_ids,m.read_override,m.has_full,'
-                      f'm.peer_email,m.peer_name,{_in_folder(folder)} AS in_folder,' + (f'CASE WHEN {where} THEN 1 ELSE 0 END' if where else '1') + ' AS hit,'
+                      f'm.peer_email,m.peer_name,m.important,{_in_folder(folder)} AS in_folder,' + (f'CASE WHEN {where} THEN 1 ELSE 0 END' if where else '1') + ' AS hit,'
                       '(SELECT COUNT(*) FROM gmail_attachments a WHERE a.user_id=m.user_id AND a.message_id=m.message_id) AS n_att '
                       'FROM gmail_messages m WHERE m.user_id=?' + (' AND m.account_id=?' if account_id is not None else '') + ' ORDER BY m.internal_date DESC, m.message_id DESC',
                       (*params,user_id,*(() if account_id is None else (account_id,))))  # Metadata-only rows (older syncs) group fine too.
@@ -724,8 +724,9 @@ def _background(db_path,config,user_id,account_ids):
                 for key in base: base[key] += current[key]
     except Exception: problems.append('Sync failed unexpectedly')
     try:   # Mail from archived senders is filed and marked read, also when a sync was only partly successful.
-        import archive
+        import archive, important
         with closing(connection(db_path)) as db:
+            important.apply(db,user_id)   # First: important mail must never be archived.
             archive.apply(db,config,user_id)
     except Exception: log.warning('archiving mail from archived senders failed',exc_info=True)
     _update(user_id,running=False,**({'error':' '.join(problems)} if problems else {}))
@@ -810,6 +811,7 @@ def _detail(db,user_id,row):
     else:
         detail['thread'] = []
     detail['archived'] = bool(row['archived'])
+    detail['sender_important'] = bool(row['peer_email']) and '"SENT"' not in (row['label_ids'] or '') and bool(db.execute("SELECT 1 FROM important_rules WHERE user_id=? AND kind='sender' AND value=?",(user_id,row['peer_email'])).fetchone())
     detail['sender_archived'] = bool(row['peer_email']) and '"SENT"' not in (row['label_ids'] or '') and bool(db.execute('SELECT 1 FROM archived_senders WHERE user_id=? AND address=?',(user_id,row['peer_email'])).fetchone())
     detail['sender_address'] = row['peer_email'] if '"SENT"' not in (row['label_ids'] or '') else ''
     flags.attach(db,user_id,[detail]+detail['thread'])

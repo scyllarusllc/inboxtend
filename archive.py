@@ -28,9 +28,9 @@ def is_archived(db, user_id, address):
 
 
 def apply(db, config, user_id):
-    """File every not yet archived received message from an archived sender and mark it read. Returns the count."""
+    """File every not yet archived received message from an archived sender and mark it read. Important mail is left alone. Returns the count."""
     rows = db.execute("SELECT m.message_id,m.label_ids,m.read_override FROM gmail_messages m JOIN archived_senders s ON s.user_id=m.user_id AND s.address=m.peer_email "
-                      "WHERE m.user_id=? AND m.archived=0 AND m.label_ids NOT LIKE '%\"SENT\"%'", (user_id,)).fetchall()
+                      "WHERE m.user_id=? AND m.archived=0 AND m.important=0 AND m.label_ids NOT LIKE '%\"SENT\"%'", (user_id,)).fetchall()
     if not rows:
         return 0
     ids = [r['message_id'] for r in rows]

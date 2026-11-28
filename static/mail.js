@@ -35,7 +35,9 @@ async function renderMail(m) {
   document.title = (m.subject || '(No subject)') + ' · Inbox Tend';
   mailBox.replaceChildren();
   const card = el('article', undefined, 'panel mail-card');
-  card.append(el('h1', m.subject || '(No subject)'));
+  const title = el('h1', m.subject || '(No subject)');
+  if (m.important) { const star = icon('star'); star.classList.add('star-important'); star.title = 'Important'; title.prepend(star, document.createTextNode(' ')); }
+  card.append(title);
   const who = el('div', undefined, 'meta');
   who.append(document.createTextNode('From ' + (m.from || 'unknown') + ' · ' + formatWhen(m.internal_date, m.date || 'No date')));
   card.append(who);
@@ -59,6 +61,7 @@ async function renderMail(m) {
     bar.append(toggle);
   }
   if (m.direction !== 'sent' && m.sender_address) bar.append(archiveSenderButton(m, state => { m.sender_archived = state; }));
+  if (m.direction !== 'sent' && m.sender_address) bar.append(...importantButtons(m));
   const task = await taskFor(m);
   if (task) {
     const open = el('a', undefined, 'icon-button');

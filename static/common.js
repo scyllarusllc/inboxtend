@@ -41,7 +41,7 @@ const ICONS = {
   history: 'fa-solid fa-clock-rotate-left', check: 'fa-solid fa-check', 'check-double': 'fa-solid fa-check-double', plus: 'fa-solid fa-plus',
   mail: 'fa-regular fa-envelope', sent: 'fa-solid fa-paper-plane', received: 'fa-solid fa-inbox', paperclip: 'fa-solid fa-paperclip', download: 'fa-solid fa-download',
   eye: 'fa-regular fa-eye', language: 'fa-solid fa-language', sparkles: 'fa-solid fa-wand-magic-sparkles', upload: 'fa-solid fa-arrow-up-from-bracket',
-  reply: 'fa-solid fa-reply', copy: 'fa-regular fa-copy', trash: 'fa-regular fa-trash-can', xmark: 'fa-solid fa-xmark', play: 'fa-solid fa-play', 'rotate-left': 'fa-solid fa-rotate-left', 'rotate-right': 'fa-solid fa-rotate-right', clock: 'fa-regular fa-clock', archive: 'fa-solid fa-box-archive'
+  reply: 'fa-solid fa-reply', copy: 'fa-regular fa-copy', trash: 'fa-regular fa-trash-can', xmark: 'fa-solid fa-xmark', play: 'fa-solid fa-play', 'rotate-left': 'fa-solid fa-rotate-left', 'rotate-right': 'fa-solid fa-rotate-right', clock: 'fa-regular fa-clock', archive: 'fa-solid fa-box-archive', star: 'fa-solid fa-star', 'star-off': 'fa-regular fa-star'
 };
 // Message text with web addresses made clickable. Only http(s) links, always in a new tab and without handing the page
 // to the destination (noopener) or telling it where you came from (noreferrer). The text itself stays plain text nodes.
@@ -190,6 +190,49 @@ function archiveSenderButton(message, onChange) {
     button.disabled = false;
   });
   return button;
+}
+// Importance: "Mark important" flags this one message; "Always important from this sender" adds a sender rule (the Important page lists the rules).
+function importantButtons(message, onChange) {
+  const one = iconButton('star', ''), sender = iconButton('star', '');
+  const paint = () => {
+    one.replaceChildren(icon(message.important ? 'star' : 'star-off'), document.createTextNode(message.important ? 'Important · undo' : 'Mark important'));
+    one.title = message.important ? 'Remove the important mark from this message' : 'Make this message stand out and keep it out of Archived';
+    sender.replaceChildren(icon(message.sender_important ? 'star' : 'star-off'), document.createTextNode(message.sender_important ? 'Sender is important · undo' : 'Always important from this sender'));
+    sender.title = message.sender_important ? 'Stop marking mail from ' + message.sender_address + ' important' : 'Mark all mail from ' + message.sender_address + ' important, also future mail';
+  };
+  const done = () => { paint(); if (onChange) onChange(); };
+  one.addEventListener('click', async () => {
+    one.disabled = true;
+    try {
+      await request('/api/connectors/gmail/messages/' + encodeURIComponent(message.id) + '/important', 'POST', {important: !message.important});
+      message.important = !message.important;
+      notify(message.important ? 'Marked important.' : 'No longer marked important.');
+      done();
+    } catch (error) { notify(error.message, true); }
+    one.disabled = false;
+  });
+  sender.addEventListener('click', async () => {
+    sender.disabled = true;
+    try {
+      if (message.sender_important) {
+        const rules = (await request('/api/important/rules')).rules;
+        const rule = rules.find(r => r.kind === 'sender' && r.value === message.sender_address);
+        if (rule) await request('/api/important/rules/remove', 'POST', {id: rule.id});
+        message.sender_important = false;
+        notify('Mail from ' + message.sender_address + ' is no longer marked important automatically.');
+        const fresh = await request('/api/connectors/gmail/messages/' + encodeURIComponent(message.id));
+        message.important = fresh.message.important;
+      } else {
+        const result = await request('/api/important/rules', 'POST', {message_id: message.id});
+        message.sender_important = true; message.important = true;
+        notify(result.value + ' is important: ' + result.marked + ' message(s) marked. Future mail is marked automatically.');
+      }
+      done();
+    } catch (error) { notify(error.message, true); }
+    sender.disabled = false;
+  });
+  paint();
+  return [one, sender];
 }
 function iconButton(name,label) {
   const button=el('button',undefined,'icon-button');

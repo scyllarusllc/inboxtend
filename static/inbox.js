@@ -377,7 +377,7 @@ async function selectMessage(id) {
   const bar = el('div', undefined, 'action-bar');
   if (full.direction !== 'sent') bar.append(reply);
   bar.append(propose);
-  if (full.direction !== 'sent' && full.sender_address) bar.append(archiveSenderButton(full, () => reloadList()));
+  if (full.direction !== 'sent' && full.sender_address) bar.append(archiveSenderButton(full, () => reloadList()), ...importantButtons(full, () => reloadList()));
   const manual = iconButton('plus', 'Create task manually');
   manual.addEventListener('click', async () => {
     manual.disabled = true;
@@ -513,6 +513,14 @@ document.addEventListener('keydown', event => {   // "/" jumps to the search box
   const typing = /^(input|textarea|select)$/i.test((event.target && event.target.tagName) || '');
   if (event.key === '/' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); searchBox.focus(); }
 });
+const importantFilter = document.getElementById('filter-important');
+const hasImportant = () => /(^|\s)is:important(\s|$)/i.test(searchBox.value);
+const syncImportantFilter = () => importantFilter.setAttribute('aria-pressed', String(hasImportant()));
+importantFilter.addEventListener('click', () => {
+  searchBox.value = hasImportant() ? searchBox.value.replace(/(^|\s)is:important(?=\s|$)/ig, ' ').trim() : ('is:important ' + searchBox.value).trim();
+  searchText = searchBox.value; syncImportantFilter(); reloadList();
+});
+searchBox.addEventListener('input', syncImportantFilter);
 for (const [id, set] of [['filter-unread', v => { onlyUnread = v; try { localStorage.setItem(unreadPreferenceKey, String(v)); } catch (_) { /* Keep the current session usable. */ } }], ['filter-attachments', v => { onlyAttachments = v; }]]) {
   const button = document.getElementById(id);
   button.addEventListener('click', () => {
@@ -597,6 +605,7 @@ function rowMeta(item, who, ms, fallbackDate, offsetMinutes) {
   for (const dot of accountDots(item && item.messages ? item.messages.map(m => m.account_id) : [item && item.account_id])) line.append(dot);
   const flag = flagEl(item);
   if (flag) line.append(flag);
+  if (item && (item.important || (item.messages || []).some(m => m.important))) { const star = icon('star'); star.classList.add('star-important'); star.title = 'Important'; line.append(star); }
   line.append(el('span', who, 'who'), el('span', '·'), agoSpan(ms, fallbackDate || 'No date'));
   // People rows: their clock, next to how long ago. Only when we know where they are: +00:00 is mostly a server, not a place.
   const there = userSettings.flags_enabled && item && item.country ? timeChip(offsetMinutes) : null;

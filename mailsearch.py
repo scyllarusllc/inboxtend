@@ -1,7 +1,7 @@
 """Gmail-style search over the local SQLite copy of the mail.
 
 Words match the subject, sender, recipients, snippet and body; all words must match. Operators narrow it down:
-`from:casey` `to:dana` `subject:invoice` `topic:money` `is:unread` `is:read` `has:attachment` `on:2026-11-17` (that day, in the user's timezone); use quotes for phrases
+`from:casey` `to:dana` `subject:invoice` `topic:money` `is:unread` `is:read` `is:important` `has:attachment` `on:2026-11-17` (that day, in the user's timezone); use quotes for phrases
 (`subject:"website project"`). Everything is turned into one parameterised SQL condition on the table alias `m`;
 user text is never spliced into the SQL.
 """
@@ -36,7 +36,7 @@ def _day(value: str, tz: str):
 
 
 def parse(query: str, *, unread: bool = False, attachments: bool = False, tz: str = 'UTC') -> dict:
-    parsed = {'on': [], 'words': [], 'from': [], 'to': [], 'subject': [], 'topic': [], 'unread': unread, 'read': False, 'attachment': attachments}
+    parsed = {'on': [], 'words': [], 'from': [], 'to': [], 'subject': [], 'topic': [], 'unread': unread, 'read': False, 'important': False, 'attachment': attachments}
     for key, quoted, bare in _TOKEN.findall((query or '')[:MAX_QUERY])[:MAX_TOKENS]:
         value = (quoted if quoted else bare).strip()
         key = key.lower()
@@ -48,8 +48,8 @@ def parse(query: str, *, unread: bool = False, attachments: bool = False, tz: st
             parsed['on'].append(_day(value, tz))
         elif key == 'topic' and value.lower() in topic_list.TOPICS:
             parsed['topic'].append(value.lower())
-        elif key == 'is' and value.lower() in ('unread', 'read'):
-            parsed['unread' if value.lower() == 'unread' else 'read'] = True
+        elif key == 'is' and value.lower() in ('unread', 'read', 'important'):
+            parsed['important' if value.lower() == 'important' else 'unread' if value.lower() == 'unread' else 'read'] = True
         elif key == 'has' and value.lower() in ('attachment', 'attachments'):
             parsed['attachment'] = True
         else:  # Plain words, and unknown operators ("note:3pm") searched literally.
@@ -77,6 +77,8 @@ def condition(parsed: dict):
         parts.append(_UNREAD)
     if parsed['read']:
         parts.append('NOT ' + _UNREAD)
+    if parsed['important']:
+        parts.append('m.important=1')
     if parsed['attachment']:
         parts.append(_ATTACHMENT)
     return (' AND '.join(parts), params) if parts else ('', [])

@@ -1,0 +1,17 @@
+<main id="main" class="page-shell">
+    <div id="notice" class="notice-banner app-toast" role="status" aria-live="polite"></div>
+    <h1 id="page-title" class="mb-3"><i class="fa-solid fa-star star-important" aria-hidden="true"></i> Important</h1>
+    <p class="meta mb-5">Important mail is starred in the Inbox and is never filed under Archived. A message becomes important when you mark it, when its sender is on the list below, or when it contains one of the phrases below. This only changes Inbox Tend: nothing is changed on the mail server.</p>
+    <section class="panel mb-5" aria-labelledby="rules-heading">
+      <div class="panel-heading"><h2 id="rules-heading">Rules</h2><span id="rules-caption" class="panel-caption"></span></div>
+      <form id="rule-form" class="mb-4 flex flex-wrap items-end gap-3">
+        <label class="min-w-0 flex-1">Add a phrase or an email address<input id="rule-value" type="text" maxlength="254" required placeholder="added to your earnings, or someone@example.com" autocomplete="off"></label>
+        <button type="submit" class="action"><i class="fa-solid fa-plus" aria-hidden="true"></i>Add rule</button>
+      </form>
+      <div id="rules">Loading…</div>
+    </section>
+    <section class="panel" aria-labelledby="important-mail-heading">
+      <div class="panel-heading"><h2 id="important-mail-heading">Important mail</h2><span id="mail-caption" class="panel-caption"></span></div>
+      <div id="important-mail">Loading…</div>
+    </section>
+  </main>

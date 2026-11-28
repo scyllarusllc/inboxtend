@@ -234,6 +234,7 @@
   .row-meta { @apply flex min-w-0 items-center gap-1.5 text-xs text-slate-500; }
   .row-meta .who { @apply min-w-0 truncate; }
   .row-meta .ago { @apply shrink-0 whitespace-nowrap; }
+  .star-important { color: var(--color-amber-500); }
   .subject-line { @apply flex min-w-0 items-center gap-2; }
   .subject-text { @apply min-w-0 truncate; }
   .topics { @apply ml-auto inline-flex shrink-0 items-center gap-1; }
