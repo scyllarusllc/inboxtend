@@ -41,7 +41,13 @@ fi
 
 echo "== 2/5 Saving the database and the current code to $LIVE/backups"
 mkdir -p "$LIVE/backups"
+# Make room first: keep only the newest database backup and two code backups from earlier deploys.
+ls -1t "$LIVE"/backups/tasks-pre-deploy-*.sqlite3 2>/dev/null | tail -n +2 | xargs -r rm -f
+ls -1t "$LIVE"/backups/code-pre-deploy-*.tar.gz 2>/dev/null | tail -n +3 | xargs -r rm -f
 if [ -f "$DB" ]; then
+  need_kb=$(( ($(stat -c %s "$DB") * 12 / 10) / 1024 + 20480 )); free_kb=$(df -Pk "$LIVE/backups" | awk 'NR==2{print $4}')
+  [ "$free_kb" -gt "$need_kb" ] || { echo "Not enough disk space for a database backup: $((free_kb/1024)) MB free, $((need_kb/1024)) MB needed. Nothing was changed." >&2; exit 1; }
+  trap 'rm -f "$LIVE/backups/tasks-pre-deploy-$STAMP.sqlite3" "$LIVE/backups/tasks-pre-deploy-$STAMP.sqlite3-journal"' ERR
   "$PY" - "$DB" "$LIVE/backups/tasks-pre-deploy-$STAMP.sqlite3" <<'PYEOF'
 import sqlite3, sys, os
 src = sqlite3.connect('file:%s?mode=ro' % sys.argv[1], uri=True); dst = sqlite3.connect(sys.argv[2])
@@ -52,8 +58,7 @@ fi
 CODE_TAR="$LIVE/backups/code-pre-deploy-$STAMP.tar.gz"
 tar -C "$LIVE" -czf "$CODE_TAR" --exclude=./.venv --exclude=./backups --exclude=./releases --exclude=./rollback --exclude=./data --exclude=./.env --exclude=./node_modules --exclude=./__pycache__ .
 chmod 600 "$CODE_TAR"
-ls -1t "$LIVE"/backups/tasks-pre-deploy-*.sqlite3 2>/dev/null | tail -n +6 | xargs -r rm -f   # keep the last 5 of each
-ls -1t "$LIVE"/backups/code-pre-deploy-*.tar.gz 2>/dev/null | tail -n +6 | xargs -r rm -f
+trap - ERR
 
 echo "== 3/5 Copying the new code"
 rsync -rlptic --delete "${EXCLUDES[@]}" "$SRC/" "$LIVE/" | grep -v '^\.' || echo "  (no changes)"
