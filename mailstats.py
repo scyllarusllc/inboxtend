@@ -21,9 +21,9 @@ def compute(db, user_id, tz_name, account_id=None, now=None):
     days = {first + timedelta(days=i): [0, 0] for i in range(DAYS)}   # date -> [received, sent]
     senders, names, topics = Counter(), {}, Counter()
     unread = 0
-    for r in db.execute('SELECT message_id,internal_date,in_inbox,in_sent,peer_email,peer_name,label_ids,read_override '
+    for r in db.execute('SELECT message_id,internal_date,in_inbox,in_sent,peer_email,peer_name,label_ids,read_override,archived '
                         'FROM gmail_messages WHERE user_id=? AND (in_inbox=1 OR in_sent=1)' + scope + ' ORDER BY internal_date DESC', args):
-        if r['in_inbox'] and _unread(r): unread += 1
+        if r['in_inbox'] and not r['archived'] and _unread(r): unread += 1
         if r['internal_date'] < start_ms: continue
         day = datetime.fromtimestamp(r['internal_date'] / 1000, tz).date()
         if day not in days: continue

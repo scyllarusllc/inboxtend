@@ -286,7 +286,8 @@ def sync_settings(config, user=None):
             'attachment_max':attachment_max,'sync_sent':user.get('sync_sent',True)}
 
 def _is_unread(r):
-    """Unread = Gmail's UNREAD label as of the last sync, unless the user marked it read/unread here."""
+    """Unread = Gmail's UNREAD label as of the last sync, unless the user marked it read/unread here. Archived mail is never unread."""
+    if 'archived' in r.keys() and r['archived']: return False
     override = r['read_override'] if 'read_override' in r.keys() else None
     return '"UNREAD"' in (r['label_ids'] or '') if override is None else override == 0
 

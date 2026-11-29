@@ -29,16 +29,17 @@ def is_archived(db, user_id, address):
 
 def apply(db, config, user_id):
     """File every not yet archived received message from an archived sender and mark it read. Important mail is left alone. Returns the count."""
-    rows = db.execute("SELECT m.message_id,m.label_ids,m.read_override FROM gmail_messages m JOIN archived_senders s ON s.user_id=m.user_id AND s.address=m.peer_email "
-                      "WHERE m.user_id=? AND m.archived=0 AND m.important=0 AND m.label_ids NOT LIKE '%\"SENT\"%'", (user_id,)).fetchall()
+    rows = db.execute("SELECT m.message_id,m.label_ids,m.read_override,m.archived FROM gmail_messages m JOIN archived_senders s ON s.user_id=m.user_id AND s.address=m.peer_email "
+                      "WHERE m.user_id=? AND m.important=0 AND m.label_ids NOT LIKE '%\"SENT\"%' "
+                      "AND (m.archived=0 OR m.label_ids LIKE '%\"UNREAD\"%')", (user_id,)).fetchall()   # Already archived mail is included when the server says unread again
     if not rows:
         return 0
-    ids = [r['message_id'] for r in rows]
+    ids = [r['message_id'] for r in rows if not r['archived']]
     with db:
         for start in range(0, len(ids), 500):
             chunk = ids[start:start + 500]
             db.execute(f"UPDATE gmail_messages SET archived=1 WHERE user_id=? AND message_id IN ({','.join('?' * len(chunk))})", (user_id, *chunk))
-    unread = [r['message_id'] for r in rows if gmail_web._is_unread(r)]
+    unread = [r['message_id'] for r in rows if '"UNREAD"' in (r['label_ids'] or '') and r['read_override'] != 1]   # Server-side unread, not yet read here
     if unread:
         write = prefs.effective(db, user_id, config)['gmail_write_read']
         gmail_web.mark_all_read(db, config, user_id, unread, write=write)

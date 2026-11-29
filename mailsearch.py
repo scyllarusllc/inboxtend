@@ -15,7 +15,7 @@ import topics as topic_list
 MAX_QUERY = 200
 MAX_TOKENS = 12
 _TOKEN = re.compile(r'(?:(\w+):)?(?:"([^"]*)"|(\S+))')
-_UNREAD = '((m.read_override IS NULL AND m.label_ids LIKE \'%"UNREAD"%\') OR m.read_override = 0)'
+_UNREAD = '(m.archived = 0 AND ((m.read_override IS NULL AND m.label_ids LIKE \'%"UNREAD"%\') OR m.read_override = 0))'   # Archived mail is never unread
 _ATTACHMENT = 'EXISTS (SELECT 1 FROM gmail_attachments a WHERE a.user_id=m.user_id AND a.message_id=m.message_id)'
 _TEXT_COLUMNS = ('m.subject', 'm.from_addr', 'm.to_addr', 'm.snippet', 'm.body_text')
 
