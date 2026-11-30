@@ -106,7 +106,7 @@
   .callout, .preview-callout { @apply flex max-w-sm gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900; }
   .callout > i, .preview-callout > i { @apply mt-0.5 text-indigo-500; }
   .callout strong, .preview-callout strong { @apply block text-indigo-900; }
-  /* Charts at the top of the Inbox */
+  /* Dashboard tiles and charts */
   .stats-hero { @apply mb-8; }
   .stat-tiles { @apply mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4; }
   .stat-tile { @apply flex w-full flex-col items-start justify-start rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left font-normal shadow-none; }

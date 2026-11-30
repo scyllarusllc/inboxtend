@@ -35,12 +35,13 @@ from tasks import connection, DEFAULT_DB, get_task, task_for_source, scope_sourc
 ROOT = Path(__file__).resolve().parent
 _TRANSLATION_TIMINGS = {}
 _TRANSLATION_TIMINGS_LOCK = threading.Lock()
-NAV_ITEMS = (('inbox','/user/inbox','Inbox','inbox'),('important','/user/important','Important','star'),('archived','/user/archived','Archived','box-archive'),('tasks','/user/tasks','Tasks','list-check'))
+NAV_ITEMS = (('dashboard','/user/dashboard','Dashboard','chart-column'),('inbox','/user/inbox','Inbox','inbox'),('important','/user/important','Important','star'),('archived','/user/archived','Archived','box-archive'),('tasks','/user/tasks','Tasks','list-check'))
 # name -> (title, description, scripts, active nav item, signed in)
 PAGES = {
     'home': ('Inbox Tend · Gmail and IMAP mail to tasks', 'Review Gmail and IMAP mail, translate text, and track follow-up tasks on your own server.', (), 'home', False),
     'login': ('Sign in · Inbox Tend', 'Sign in to the Inbox Tend workspace.', ('/static/login.js',), None, False),
-    'inbox': ('Inbox · Inbox Tend', 'Review your Gmail inbox and turn messages into local tasks.', ('/static/common.js','/static/inbox.js','/static/vendor/chartjs/chart.umd.min.js','/static/stats.js'), 'inbox', True),
+    'dashboard': ('Dashboard · Inbox Tend', 'Unread and weekly totals, mail per day, who writes most and what it is about.', ('/static/common.js','/static/vendor/chartjs/chart.umd.min.js','/static/stats.js'), 'dashboard', True),
+    'inbox': ('Inbox · Inbox Tend', 'Review your Gmail inbox and turn messages into local tasks.', ('/static/common.js','/static/inbox.js'), 'inbox', True),
     'important': ('Important · Inbox Tend', 'Mail you marked important, and the senders and phrases that mark mail important automatically.', ('/static/common.js','/static/important.js'), 'important', True),
     'archived': ('Archived · Inbox Tend', 'Mail from senders you archived: read automatically and kept out of the Inbox.', ('/static/common.js','/static/archived.js'), 'archived', True),
     'tasks': ('Tasks · Inbox Tend', 'Track local follow-up tasks, owners, deadlines and status.', ('/static/common.js','/static/task-parts.js','/static/tasks.js'), 'tasks', True),
@@ -316,9 +317,7 @@ class Handler:
                 return self._redirect('/user/settings?gmail=failed')
             if level == 'modify': return self._redirect('/user/settings?gmail=write')
             return self._redirect('/user/settings?gmail=readonly' if next_page == 'settings' else '/user/inbox?gmail=connected')
-        if not write and path == '/user/dashboard':
-            return self._redirect('/user/inbox')  # Legacy URL
-        if not write and path in ('/user/inbox','/user/tasks','/user/settings','/user/archived','/user/important'):
+        if not write and path in ('/user/dashboard','/user/inbox','/user/tasks','/user/settings','/user/archived','/user/important'):
             return self._send(200,render_page(path.rsplit('/',1)[1]),'text/html; charset=utf-8')
         if not write and re.fullmatch(r'/user/task/\d{1,12}',path):
             return self._send(200,render_page('task'),'text/html; charset=utf-8')

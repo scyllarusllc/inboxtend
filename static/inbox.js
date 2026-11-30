@@ -942,6 +942,14 @@ async function init() {
     translationPanel.hidden = false;
     document.getElementById('inbox-grid').classList.add('has-translation');
   }
+  const params = new URLSearchParams(location.search);   // From the Dashboard: a day, a sender or a topic
+  const wantedQuery = (params.get('q') || '').slice(0, 200);
+  if (wantedQuery) {
+    folder = params.get('folder') === 'sent' ? 'sent' : 'inbox';
+    folderInbox.setAttribute('aria-pressed', String(folder === 'inbox')); folderSent.setAttribute('aria-pressed', String(folder === 'sent'));
+    searchBox.value = wantedQuery; searchText = wantedQuery; showViewState();
+    if (!params.get('message')) history.replaceState(null, '', location.pathname);
+  }
   try { await refreshGmail(); } catch (error) { gmailStatus.textContent = error.message; list.textContent = ''; }
   const wanted = new URLSearchParams(location.search).get('message');   // "Open the email" on a task
   if (wanted) { history.replaceState(null, '', location.pathname); currentGroup = null; selectMessage(wanted); }
