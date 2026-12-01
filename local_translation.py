@@ -67,6 +67,24 @@ def installed_pairs() -> list[dict]:
             for source, target in sorted(pairs)]
 
 
+def describe_installed() -> str:
+    """One sentence for error messages: which translation directions this server has."""
+    pairs = installed_pairs()
+    if not pairs:
+        return 'No translation directions are installed on this server yet.'
+    return 'Installed on this server: ' + '; '.join(pair['label'] for pair in pairs) + '.'
+
+
+def missing_pack_message(source: str, target: str) -> str:
+    """Why a translation cannot run, which direction to add, and what exists now."""
+    name = lambda code: f'{LANGUAGES.get(code, code)} ({code})'
+    return (f'No offline translation pack is installed for {name(source)} → {name(target)}. '
+            f'{describe_installed()} '
+            f'To fix it, open Settings → Translation, choose {LANGUAGES.get(source, source)} as the source and '
+            f'{LANGUAGES.get(target, target)} as the target, and install that pack. '
+            f'Or choose another target language in Settings.')
+
+
 _INSTALL_LOCK = threading.Lock()
 _INSTALL = {'state':'idle', 'source':'', 'target':'', 'message':''}
 
@@ -116,9 +134,12 @@ def _source(text: str) -> str:
         DetectorFactory.seed = 0
         detected = detect_langs(text[:3000])
     except Exception as exc:
-        raise TranslationError('Could not identify the email language. Check the message text and installed language packs.') from exc
+        raise TranslationError('Could not identify the email language (' + (str(exc)[:120] or type(exc).__name__) +
+                               '). The message may be too short or have no readable text.') from exc
     if not detected or detected[0].prob < .65:
-        raise TranslationError('Could not identify the email language confidently.')
+        guesses = ', '.join(f'{LANGUAGES.get(g.lang, g.lang)} {round(g.prob * 100)}%' for g in detected[:3]) or 'no guess'
+        raise TranslationError(f'Could not identify the email language confidently (best guesses: {guesses}). '
+                               'Very short or mixed-language messages are hard to detect.')
     code = detected[0].lang
     return {'zh-cn':'zh', 'zh-tw':'zt'}.get(code, code)
 
@@ -140,12 +161,13 @@ def translate_message(message: dict, target: str, max_chars: int = MAX_TRANSLATI
     from_lang = next((lang for lang in installed if lang.code == source), None)
     to_lang = next((lang for lang in installed if lang.code == target), None)
     if not from_lang or not to_lang or not from_lang.get_translation(to_lang):
-        raise TranslationError(f'No offline translation pack is installed for {LANGUAGES.get(source, source)} → {LANGUAGES.get(target, target)}. Ask the server operator to install that direction.')
+        raise TranslationError(missing_pack_message(source, target))
     try:
         translated_subject = argos.translate(subject, source, target) if subject else ''
         translated_body = argos.translate(body, source, target) if body else ''
     except Exception as exc:
-        raise TranslationError('Offline translation failed. Check the installed language packs.') from exc
+        raise TranslationError(f'Offline translation failed for {LANGUAGES.get(source, source)} → {LANGUAGES.get(target, target)}: '
+                               f'{str(exc)[:160] or type(exc).__name__}. Check the installed language packs.') from exc
     if truncated:
         translated_body += f'\n\n[Only the first {max_chars:,} characters were translated to keep local translation responsive. Read the original message for the rest.]'
     return {'subject':translated_subject[:500], 'body':translated_body,

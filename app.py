@@ -507,7 +507,11 @@ class Handler:
                     if not found and not force: found = gmail_web.get_translation(db,session['id'],message['id'],local_translation.LANGUAGES[language])
                 if found and not force: return answer(found,True)
                 if language not in {item['code'] for item in local_translation.installed_targets()}:
-                    raise RequestError(424,'The target language pack is not installed on this server. Install it in Settings → Translation.')
+                    target_name = local_translation.LANGUAGES.get(language,language)
+                    if not local_translation.runtime_ready():
+                        raise RequestError(424,'Local translation is not set up on this server: the Argos Translate or langdetect Python package is missing. Install the translation dependencies, then add language packs in Settings → Translation.')
+                    raise RequestError(424,f'No language pack translates into {target_name} ({language}) on this server. '+local_translation.describe_installed()+
+                                       f' To fix it, open Settings → Translation, install a pack whose target is {target_name}, or choose another target language there.')
                 try:
                     with ai.translation_guard(session['id'],60):
                         queued = time.perf_counter()
