@@ -37,7 +37,7 @@ DEFAULTS = {
     # Offline translation of opened messages using installed Argos language packs.
     'translate_enabled': True,
     'translate_preload': True,       # Fill the local translation cache while the server is idle.
-    'translate_language': '',
+    'translate_language': 'zh',
     'translate_max_chars': 5000,
     # Country flags next to correspondents, guessed once per sender by the AI provider and cached. Enabling it means
     # new senders' names, addresses, date offsets, subjects and a short snippet are sent to that provider.
@@ -137,6 +137,8 @@ def effective(db, user_id, config=None) -> dict:
     except (KeyError, ValueError, TypeError):
         pass
     values.update(stored(db, user_id))
+    if not values.get('translate_language'):   # Saved as "none" earlier: use the default (Chinese) instead of asking again.
+        values['translate_language'] = DEFAULTS['translate_language']
     return values
 
 
