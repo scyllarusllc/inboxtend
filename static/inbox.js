@@ -57,10 +57,12 @@ const translationCaption = document.getElementById('translation-caption');
 function clearTranslation() {
   translationBox.replaceChildren('Choose a message to see its translation.');
   translationCaption.textContent = '';
+  translationPanel.hidden = true;   // It sits under the message, so there is nothing to show until one is open.
 }
-// The third column uses offline language packs; saved translations are reused on reopening.
+// The translation under the message uses offline language packs; saved translations are reused on reopening.
 async function showTranslation(id, force = false) {
   const language = userSettings.translate_language;
+  translationPanel.hidden = false;
   translationCaption.textContent = language;
   if (!language) { translationBox.replaceChildren(el('p', 'Choose the language to translate into on the Settings page.', 'meta')); return; }
   translationBox.replaceChildren(el('p', 'Translating locally… the result will be saved for next time.', 'meta'));
@@ -280,7 +282,6 @@ async function selectMessage(id) {
   selectedId = id;
   clearWebsiteLink();
   detail.closest('.review-panel').scrollTop = 0;
-  translationPanel.scrollTop = 0;
   detailRead = null;
   const m = messages.find(message => message.id === id) || {id, subject: '', from: '', date: ''};
   for (const button of list.querySelectorAll('button.message')) {
@@ -320,6 +321,7 @@ async function selectMessage(id) {
   const about = topicButtons(full.topics, code => { searchBox.value = 'topic:' + code; searchText = searchBox.value; reloadList(); window.scrollTo({top: 0, behavior: 'smooth'}); });
   if (full.important) { const banner = el('div', undefined, 'important-banner'); banner.append(icon('star'), document.createTextNode('Important')); banner.firstChild.classList.add('star-important'); head.unshift(banner); }
   detail.replaceChildren(...head, ...(about ? [about] : []), ...(person ? [person] : []), body);
+  body.after(translationPanel);   // The translation reads straight after the message, in the same scroll area.
   const attachments = renderAttachments(full);
   if (currentGroup && currentGroup.kind === 'person' && currentGroup.messages.length > 1) {
     const all = el('section', undefined, 'conversation-thread');
@@ -938,10 +940,6 @@ async function init() {
   view = ['people', 'threads', 'messages'].includes(userSettings.inbox_view) ? userSettings.inbox_view : 'people';
   document.getElementById('filter-unread').setAttribute('aria-pressed', String(onlyUnread));
   showViewState();
-  if (userSettings.translate_enabled) {
-    translationPanel.hidden = false;
-    document.getElementById('inbox-grid').classList.add('has-translation');
-  }
   const params = new URLSearchParams(location.search);   // From the Dashboard: a day, a sender or a topic
   const wantedQuery = (params.get('q') || '').slice(0, 200);
   if (wantedQuery) {
