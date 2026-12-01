@@ -194,32 +194,47 @@
   .task-tools { @apply flex flex-wrap items-end gap-3; }
   .task-tools > label { @apply grid min-w-40 flex-1 gap-1.5 text-sm font-medium text-slate-700; }
 
-  /* Inbox workspace */
-  .workspace-grid { @apply grid items-start gap-5 lg:grid-cols-[clamp(260px,22vw,320px)_minmax(0,1fr)]; }
-  /* Like Gmail: from 1024 px the list sits beside one reading pane (message, then its translation, one scroll area), each scrolling on its own; narrower, one column. */
+  /* Inbox workspace, built like Gmail. From 1024 px the page is the window itself (no page scroll): a slim sync line, then the
+     mail list and one reading pane side by side, each scrolling on its own. The reading pane holds the message and, beside it,
+     its translation (one scroll area). Narrower than that, everything is one column. */
+  .inbox-app { @apply py-3; }
+  .sync-bar { @apply mb-2 flex items-center gap-2 text-xs text-slate-500; }
+  .sync-status { @apply m-0 min-w-0 flex-1 truncate; }
+  .sync-bar button.icon-only { @apply inline-flex size-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 text-slate-600 shadow-none hover:bg-slate-200; }
+  .workspace-grid { @apply grid overflow-hidden rounded-xl border border-slate-200 bg-white lg:grid-cols-[clamp(260px,22vw,320px)_minmax(0,1fr)]; }
   .workspace-grid > * { @apply min-w-0; }
-  .workspace-grid > .review-panel { max-height: 80svh; overflow-y: auto; scrollbar-gutter: stable; }
-  .inbox-panel { @apply max-h-[65vh] overflow-y-auto; }
+  .inbox-panel { @apply max-h-[60vh] overflow-y-auto border-b border-slate-200 px-1.5 pb-2; }
+  .review-panel { @apply flex flex-col px-5 pb-6; container-type: inline-size; }
   @media (min-width: 1024px) {
-    .workspace-grid > .review-panel, .workspace-grid > .inbox-panel { position: sticky; top: 5rem; height: calc(100svh - 6.5rem); max-height: none; overflow-y: auto; overscroll-behavior: contain; }
+    .inbox-app { height: calc(100svh - 65px); display: flex; flex-direction: column; overflow: hidden; }
+    .inbox-app .workspace-section { margin: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .inbox-app .workspace-grid { flex: 1; min-height: 0; }
+    .inbox-panel, .review-panel { height: 100%; max-height: none; overflow-y: auto; overscroll-behavior: contain; }
+    .inbox-panel { @apply border-b-0 border-r; }
+    body:has(.inbox-app) .site-footer { display: none; }
   }
-  /* One reading pane, one scroll area: the message on the left, its translation on the right (stacked when the pane is narrow). */
-  .review-panel { container-type: inline-size; }
-  .reading-grid { @apply grid gap-6; }
+  .reading-grid { @apply grid flex-1 gap-6; }
   .review-col, .translation-col { @apply min-w-0; }
-  .translation-col { @apply border-t border-slate-200 pt-5; }
+  .translation-col { @apply border-t border-slate-200 pt-4; }
   @container (min-width: 620px) {
     .reading-grid:has(> .translation-col:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; }
     .translation-col { border-top: 0; padding-top: 0; border-left: 1px solid rgb(226 232 240); padding-left: 1.5rem; }
   }
-  #messages { @apply grid grid-cols-[minmax(0,1fr)] gap-2; }
-  .search-box { @apply mb-4; }
-  .view-tabs, .filter-tabs { @apply flex w-full; }
-  .view-tabs, .filter-tabs { @apply flex-nowrap; }
-  .view-tabs button, .filter-tabs button { @apply flex-1 whitespace-nowrap px-1.5; }
-  .filter-tabs { @apply mt-2; }
-  .action-bar { @apply mt-5 flex flex-wrap items-center gap-2; }
-  .search-box .meta { @apply mt-1.5 empty:hidden; }
+  .pane-head { @apply mb-1 mt-3 flex min-h-6 flex-wrap items-center justify-between gap-2 text-xs text-slate-500; }
+  .pane-head h3 { @apply flex items-center gap-1.5 text-[0.7rem] font-semibold uppercase tracking-wider text-slate-500; }
+  .pane-head h3 i { @apply text-indigo-500; }
+  .pane-head .panel-caption { @apply text-xs; }
+  .list-head { @apply flex items-center justify-between gap-2 px-1 pb-2 pt-3; }
+  .list-head .folder-tabs { @apply w-full; }
+  .list-head .folder-tabs button { @apply flex-1 whitespace-nowrap px-2; }
+  #messages { @apply block; }
+  .search-box { @apply mb-1 px-1; }
+  .view-tabs { @apply mx-1 mb-2 flex w-[calc(100%-0.5rem)] flex-nowrap; }
+  .filter-tabs { @apply mt-1.5 flex w-full flex-nowrap; }
+  .view-tabs button, .filter-tabs button { @apply flex-1 whitespace-nowrap px-1.5 py-1; }
+  .search-box input { @apply py-1.5 text-sm; }
+  .search-box .meta { @apply mt-1 empty:hidden; }
+  .mark-all { @apply mt-1.5 w-full border-0 bg-transparent py-1 text-xs text-indigo-700 shadow-none hover:bg-indigo-50; }
   .message { @apply flex w-full flex-col items-stretch justify-start gap-0.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-left font-normal shadow-none hover:border-indigo-300 hover:bg-indigo-50/40; }
   /* Age of the mail: today green, yesterday amber, earlier plain. Headings and rows share the colour. */
   .row-wrap { @apply relative; }
@@ -490,9 +505,8 @@
   .account-dot[data-slot="3"] { @apply bg-rose-500; }
   .account-dot[data-slot="4"] { @apply bg-sky-500; }
   .account-dot[data-slot="5"] { @apply bg-violet-500; }
-  .mark-all { @apply w-full; }
   .account-line { @apply flex items-center gap-1.5; }
-  .account-filter { @apply mb-3 block; }
+  .account-filter { @apply mb-2 block px-1; }
   .account-list { @apply my-3 grid list-none gap-2 p-0; }
   .account-list:empty { @apply hidden; }
   .account-row { @apply grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]; }
@@ -543,4 +557,51 @@
   .new-pill { @apply mb-2 inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-3 py-1 text-xs font-semibold text-white; animation: arrive 0.4s ease-out both; }
   .stat-tile.bump .stat-value { display: inline-block; animation: arrive-badge 0.7s ease-out; }
   @media (prefers-reduced-motion: reduce) { .message.fresh, .new-pill, .stat-tile.bump .stat-value { animation: none; } }
+
+  /* ---- Gmail-style list rows: two lines, no cards, a hairline between ---- */
+  #inbox-grid #messages .message { @apply flex w-full flex-col gap-0 rounded-none border-0 border-b border-slate-100 bg-white px-2.5 py-1.5 shadow-none hover:bg-slate-50; }
+  #inbox-grid #messages .message[data-age] { @apply bg-white hover:bg-slate-50; }
+  #inbox-grid #messages .message.important { @apply border-b-amber-200 border-l-4 border-l-amber-500 bg-gradient-to-r from-amber-100 to-amber-50 hover:from-amber-200 hover:to-amber-100; }
+  #inbox-grid #messages .message[aria-pressed="true"], #inbox-grid #messages .message[aria-pressed="true"][data-age], #inbox-grid #messages .message[aria-pressed="true"]:hover { @apply bg-indigo-50 ring-0; box-shadow: inset 3px 0 0 var(--color-indigo-500); }
+  .row-top { @apply flex min-w-0 items-center gap-1.5 text-sm; }
+  .row-top .who { @apply min-w-0 flex-1 truncate text-slate-900; }
+  .row-top .ago { @apply shrink-0 whitespace-nowrap text-xs font-normal text-slate-500; }
+  .row-top .count-badge { @apply px-1.5 py-0 text-[0.65rem]; }
+  .row-lead { @apply inline-flex shrink-0 items-center gap-1; }
+  .row-clip { @apply shrink-0 text-xs text-slate-400; }
+  .row-sub { @apply flex min-w-0 items-center gap-1.5 text-xs; }
+  .row-text { @apply min-w-0 flex-1 truncate text-slate-500; }
+  .row-text .subject-text { @apply inline overflow-visible font-normal text-slate-700; }
+  .message.unread .row-text .subject-text, .message.unread .row-top .who { @apply font-bold text-slate-900; }
+  .message:not(.unread) .row-top .who { @apply font-medium; }
+  .row-sub .topics { @apply ml-0; }
+  #inbox-grid .date-heading { @apply -mx-1.5 mb-0 mt-0 rounded-none px-3 py-1 text-[0.65rem] shadow-none; }
+  #inbox-grid #messages .row-wrap .row-read { top: 50%; bottom: auto; right: .5rem; transform: translateY(-50%); opacity: 0; @apply size-7; }
+  #inbox-grid #messages .row-wrap:hover .row-read, #inbox-grid #messages .row-wrap .row-read:focus-visible { opacity: 1; }
+  @media (hover: none) { #inbox-grid #messages .row-wrap .row-read { opacity: 1; } }
+  #inbox-grid #messages .row-wrap { position: relative; }
+
+  /* ---- The open message: icon toolbar on top, a two-line header, plain text ---- */
+  #detail { display: flex; flex-direction: column; }
+  #detail > .action-bar { @apply sticky top-0 z-10 -mx-5 mb-2 mt-0 flex flex-wrap items-center gap-0.5 border-b border-slate-100 bg-white/95 px-4 py-1.5 backdrop-blur; order: -2; }
+  #detail > .important-banner { order: -1; }
+  .action-bar button { @apply inline-flex size-9 items-center justify-center gap-0 rounded-full border-0 bg-transparent p-0 text-slate-600 shadow-none hover:bg-slate-100 hover:text-slate-900; font-size: 0; }
+  .action-bar button i { font-size: 1rem; }
+  .action-bar button:disabled { @apply opacity-40; }
+  .mail-subject { @apply mb-1 mt-2 text-xl font-normal leading-snug text-slate-900; }
+  .mail-from { @apply flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-slate-600; }
+  .mail-from strong { @apply font-semibold text-slate-900; }
+  .mail-addr, .mail-from .ago { @apply text-xs text-slate-500; }
+  .mail-from .read-badge { @apply ml-0; }
+  .mail-to { @apply mb-1 text-xs text-slate-500; }
+  .mail-to summary, .sender-details summary, .ai-details summary { @apply cursor-pointer select-none text-xs text-slate-500 hover:text-slate-800; }
+  .sender-details { @apply my-1; }
+  .sender-details .person-card { @apply my-2; }
+  .ai-details { @apply mt-5 border-t border-slate-200 pt-2; }
+  .ai-details > .ai-actions { @apply mt-2; }
+  .ai-details .ai-actions > h4 { @apply sr-only; }
+  .read-note { @apply mt-3 text-[0.7rem] text-slate-400; }
+  .review-panel .message-body { @apply my-2 rounded-none border-0 bg-transparent p-0 text-[0.9rem] leading-relaxed text-slate-800; }
+  .review-panel .mail-view-controls { @apply -mb-1 mt-1; }
+  .review-panel .mail-view-controls button { @apply px-2.5 py-1 text-xs; }
 }

@@ -383,7 +383,7 @@ async function selectMessage(id) {
       if (selectedId === id) draft.replaceChildren(el('p', error.message, 'error'));
     } finally { reply.disabled = false; }
   });
-  const propose = iconButton('plus', 'Suggest task');
+  const propose = iconButton('sparkles', 'Suggest task');
   propose.addEventListener('click', async () => {
     propose.disabled = true;
     try { await showProposal(id); }
@@ -644,8 +644,10 @@ function fillRow(button, o) {
   if (o.attachments) { const clip = el('span', undefined, 'row-clip'); clip.append(icon('paperclip')); clip.title = o.attachments + ' attachment(s)'; top.append(clip); }
   top.append(agoSpan(o.ms, o.fallbackDate || 'No date'));
   const sub = el('div', undefined, 'row-sub');
-  sub.append(el('span', o.subject || '(No subject)', 'subject-text'));
-  if (o.snippet) sub.append(el('span', ' — ' + o.snippet, 'snippet-text'));
+  const text = el('span', undefined, 'row-text');
+  text.append(el('span', o.subject || '(No subject)', 'subject-text'));
+  if (o.snippet) text.append(el('span', ' — ' + o.snippet, 'snippet-text'));
+  sub.append(text);
   const icons = topicIcons(o.topics);
   if (icons) sub.append(icons);
   button.append(top, sub);

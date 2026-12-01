@@ -37,7 +37,7 @@ async function request(path, method = 'GET', body) {
 }
 // Icons are Font Awesome Free (self-hosted, see THIRD_PARTY_LICENSES.md): a name here maps to its class.
 const ICONS = {
-  search: 'fa-solid fa-magnifying-glass', refresh: 'fa-solid fa-rotate', pencil: 'fa-regular fa-pen-to-square',
+  'sender-star': 'fa-solid fa-user-check', 'sender-star-off': 'fa-regular fa-user', search: 'fa-solid fa-magnifying-glass', refresh: 'fa-solid fa-rotate', pencil: 'fa-regular fa-pen-to-square',
   history: 'fa-solid fa-clock-rotate-left', check: 'fa-solid fa-check', 'check-double': 'fa-solid fa-check-double', plus: 'fa-solid fa-plus',
   mail: 'fa-regular fa-envelope', sent: 'fa-solid fa-paper-plane', received: 'fa-solid fa-inbox', paperclip: 'fa-solid fa-paperclip', download: 'fa-solid fa-download',
   eye: 'fa-regular fa-eye', language: 'fa-solid fa-language', sparkles: 'fa-solid fa-wand-magic-sparkles', upload: 'fa-solid fa-arrow-up-from-bracket',
@@ -197,7 +197,7 @@ function importantButtons(message, onChange) {
   const paint = () => {
     one.replaceChildren(icon(message.important ? 'star' : 'star-off'), document.createTextNode(message.important ? 'Important · undo' : 'Mark important'));
     one.title = message.important ? 'Remove the important mark from this message' : 'Make this message stand out and keep it out of Archived';
-    sender.replaceChildren(icon(message.sender_important ? 'star' : 'star-off'), document.createTextNode(message.sender_important ? 'Sender is important · undo' : 'Always important from this sender'));
+    sender.replaceChildren(icon(message.sender_important ? 'sender-star' : 'sender-star-off'), document.createTextNode(message.sender_important ? 'Sender is important · undo' : 'Always important from this sender'));
     sender.title = message.sender_important ? 'Stop marking mail from ' + message.sender_address + ' important' : 'Mark all mail from ' + message.sender_address + ' important, also future mail';
   };
   const done = () => { paint(); if (onChange) onChange(); };
