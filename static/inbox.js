@@ -305,22 +305,36 @@ async function selectMessage(id) {
   readState.set(full.id, full.unread);
   for (const t of full.thread) readState.set(t.id, t.unread);
   detailRead = {id, badge: null, toggle: null, items: []};
-  const head = [el('h3', full.subject || '(No subject)'),
-    el('div', 'From ' + (full.from || 'unknown') + ' · ' + formatWhen(full.internal_date, full.date || 'No date'), 'meta')];
-  if (full.to) head.push(el('div', 'To ' + full.to, 'meta'));
-  const owner = accounts.length > 1 ? accounts.find(a => a.id === full.account_id) : null;
-  if (owner) { const line = el('div', undefined, 'meta account-line'); line.append(accountDot(owner.id), document.createTextNode('Account ' + accountName(owner))); head.push(line); }
-  if (full.cc) head.push(el('div', 'Cc ' + full.cc, 'meta'));
-  head[1] = el('div', undefined, 'meta flex flex-wrap items-center gap-x-1.5 gap-y-1');
-  head[1].append(directionMark(full.direction), el('span', 'From ' + (full.from || 'unknown') + ' · ' + formatWhen(full.internal_date, full.date || 'No date')), agoSpan(full.internal_date));
+  const nameOf = value => (value || '').replace(/\s*<[^>]*>\s*/g, '').replace(/^"|"$/g, '').trim();
+  const addressOf = value => ((value || '').match(/<([^>]+)>/) || [])[1] || '';
+  const head = [el('h3', full.subject || '(No subject)', 'mail-subject')];
+  const who = el('div', undefined, 'mail-from');
+  who.append(directionMark(full.direction));
+  const sender = el('strong', nameOf(full.from) || full.from || 'unknown'); sender.title = full.from || '';
+  who.append(sender);
+  if (addressOf(full.from) && nameOf(full.from)) who.append(el('span', '<' + addressOf(full.from) + '>', 'mail-addr'));
+  who.append(el('span', '·'), el('span', formatWhen(full.internal_date, full.date || 'No date')), agoSpan(full.internal_date));
   const detailFlag = flagEl(full);
-  if (detailFlag) head[1].append(detailFlag, el('span', countryName(full.country)));
-  if (full.direction !== 'sent') { detailRead.badge = el('span', '', 'read-badge'); head[1].append(detailRead.badge); }
+  if (detailFlag) who.append(detailFlag, el('span', countryName(full.country)));
+  if (full.direction !== 'sent') { detailRead.badge = el('span', '', 'read-badge'); who.append(detailRead.badge); }
+  head.push(who);
+  // To, Cc and the account are one click away, like "to me" in Gmail.
+  const owner = accounts.length > 1 ? accounts.find(a => a.id === full.account_id) : null;
+  if (full.to || full.cc || owner) {
+    const more = el('details', undefined, 'mail-to');
+    more.append(el('summary', 'to ' + (nameOf(full.to) || full.to || 'me')));
+    if (full.to) more.append(el('div', 'To ' + full.to, 'meta'));
+    if (full.cc) more.append(el('div', 'Cc ' + full.cc, 'meta'));
+    if (owner) { const line = el('div', undefined, 'meta account-line'); line.append(accountDot(owner.id), document.createTextNode('Account ' + accountName(owner))); more.append(line); }
+    head.push(more);
+  }
   const body = mailBodyView(full);
   const person = personCard(full.person, full);
   const about = topicButtons(full.topics, code => { searchBox.value = 'topic:' + code; searchText = searchBox.value; reloadList(); window.scrollTo({top: 0, behavior: 'smooth'}); });
   if (full.important) { const banner = el('div', undefined, 'important-banner'); banner.append(icon('star'), document.createTextNode('Important')); banner.firstChild.classList.add('star-important'); head.unshift(banner); }
-  detail.replaceChildren(...head, ...(about ? [about] : []), ...(person ? [person] : []), body);
+  let sendersBox = null;
+  if (person) { sendersBox = el('details', undefined, 'sender-details'); sendersBox.append(el('summary', 'About this sender'), person); }
+  detail.replaceChildren(...head, ...(about ? [about] : []), ...(sendersBox ? [sendersBox] : []), body);
   const attachments = renderAttachments(full);
   if (currentGroup && currentGroup.kind === 'person' && currentGroup.messages.length > 1) {
     const all = el('section', undefined, 'conversation-thread');
@@ -409,8 +423,9 @@ async function selectMessage(id) {
     const readOwner = accounts.find(a => a.id === full.account_id);
     note = el('p', readOwner?.provider === 'imap' ? 'Read and unread changes are also applied on the IMAP server.' : writesToGmail(readOwner) ? 'Read and unread changes are also applied in Gmail.' : 'Read and unread changes are kept in Inbox Tend only; Gmail is not changed.', 'meta mt-2');
   }
+  iconToolbar(bar);
   detail.append(bar);
-  if (note) detail.append(note);
+  if (note) { note.classList.add('read-note'); detail.append(note); }
   const imageCount = full.attachments.filter(file => file.mime_type.startsWith('image/')).length;
   if (imageCount) {
     const choices = el('section',undefined,'image-task-choices');
@@ -440,9 +455,26 @@ async function selectMessage(id) {
   if (full.unread && userSettings.mark_read_on_open && full.direction !== 'sent')
     setRead(id, true).catch(error => notify('Could not mark the message as read: ' + error.message, true));
   paintRead();
-  if (userSettings.ai_enabled) detail.append(aiControls(id, full));
+  if (userSettings.ai_enabled) {
+    const ai = el('details', undefined, 'ai-details');
+    ai.append(el('summary', 'AI assistant (' + aiProvider().name + ')'), aiControls(id, full));
+    detail.append(ai);
+  }
   detail.append(el('div',undefined,'task-slot'));
   if (attachments) detail.append(attachments);
+}
+// The actions are an icon toolbar at the top of the message (names in the tooltips), like Gmail's.
+function iconToolbar(bar) {
+  const label = () => {
+    for (const button of bar.querySelectorAll('button')) {
+      const text = button.textContent.trim();
+      if (!text) continue;
+      button.setAttribute('aria-label', text);
+      if (!button.title || button.dataset.autotitle === button.title) { button.title = text; button.dataset.autotitle = text; }
+    }
+  };
+  label();
+  new MutationObserver(label).observe(bar, {subtree: true, childList: true, characterData: true});
 }
 function aiControls(id, message) {
   const box = el('div', undefined, 'ai-actions');
@@ -578,14 +610,6 @@ function paintRead() {
   }
   for (const item of detailRead.items) if (readState.has(item.id)) item.node.className = readState.get(item.id) ? 'message unread' : 'message';
 }
-// A row's title: the subject, then the small topic icons.
-function subjectLine(text, codes) {
-  const line = el('div', undefined, 'subject-line');
-  line.append(el('span', text || '(No subject)', 'subject-text'));
-  const icons = topicIcons(codes);
-  if (icons) line.append(icons);
-  return line;
-}
 // With several accounts, a small coloured dot says which account a message belongs to (the colour follows the account's
 // position in the list; the address is its tooltip and, in the open message, written out).
 const accountName = account => account.email || 'Gmail account ' + account.id;
@@ -601,29 +625,37 @@ function accountDots(ids) {
   if (accounts.length < 2 || accountFilter) return [];
   return [...new Set(ids)].map(accountDot).filter(Boolean);
 }
-// "[flag] name · 2 h ago": the line under a row's title.
-function rowMeta(item, who, ms, fallbackDate, offsetMinutes) {
-  const line = el('div', undefined, 'row-meta');
-  for (const dot of accountDots(item && item.messages ? item.messages.map(m => m.account_id) : [item && item.account_id])) line.append(dot);
+// A list row, two lines like Gmail's: who and when, then subject — snippet. Tags (count, paperclip, topic icons) sit at the ends.
+const senderName = value => (value || '').replace(/\s*<[^>]*>\s*/g, '').replace(/^"|"$/g, '').trim() || value || '';
+function rowLead(item) {
+  const lead = el('span', undefined, 'row-lead');
+  for (const dot of accountDots(item && item.messages ? item.messages.map(m => m.account_id) : [item && item.account_id])) lead.append(dot);
   const flag = flagEl(item);
-  if (flag) line.append(flag);
-  if (item && (item.important || (item.messages || []).some(m => m.important))) { const star = icon('star'); star.classList.add('star-important'); star.title = 'Important'; line.append(star); }
-  line.append(el('span', who, 'who'), el('span', '·'), agoSpan(ms, fallbackDate || 'No date'));
-  // People rows: their clock, next to how long ago. Only when we know where they are: +00:00 is mostly a server, not a place.
-  const there = userSettings.flags_enabled && item && item.country ? timeChip(offsetMinutes) : null;
-  if (there) line.append(el('span', '·'), there);
-  return line;
+  if (flag) lead.append(flag);
+  if (item && (item.important || (item.messages || []).some(m => m.important))) { const star = icon('star'); star.classList.add('star-important'); star.title = 'Important'; lead.append(star); }
+  return lead;
+}
+function fillRow(button, o) {
+  const top = el('div', undefined, 'row-top');
+  const lead = rowLead(o.item);
+  if (lead.childNodes.length) top.append(lead);
+  top.append(el('span', o.who, 'who'));
+  if (o.badge) top.append(o.badge);
+  if (o.attachments) { const clip = el('span', undefined, 'row-clip'); clip.append(icon('paperclip')); clip.title = o.attachments + ' attachment(s)'; top.append(clip); }
+  top.append(agoSpan(o.ms, o.fallbackDate || 'No date'));
+  const sub = el('div', undefined, 'row-sub');
+  sub.append(el('span', o.subject || '(No subject)', 'subject-text'));
+  if (o.snippet) sub.append(el('span', ' — ' + o.snippet, 'snippet-text'));
+  const icons = topicIcons(o.topics);
+  if (icons) sub.append(icons);
+  button.append(top, sub);
+  if (o.title) button.title = o.title;
 }
 function rowButton(key, pressed, unread = false) {
   const button = el('button', undefined, unread ? 'message unread' : 'message');
   button.dataset.id = key;
   button.setAttribute('aria-pressed', String(pressed));
   return button;
-}
-function attachmentLabel(count) {
-  const label = el('div', undefined, 'meta');
-  label.append(icon('paperclip'), document.createTextNode(' ' + count + ' attachment(s)'));
-  return label;
 }
 // "Mark all as read": everything unread that the list shows (the search, filters and account choice count), Inbox only.
 const markAllButton = document.getElementById('mark-all-read');
@@ -761,9 +793,8 @@ function renderList(data) {
       if (m.important) button.classList.add('important');
       if (fresh.has(m.id)) button.classList.add('fresh');
       openBlock(ageOfItem(m), button);
-      button.append(subjectLine(m.subject, m.topics),
-        rowMeta(m, folder === 'sent' ? 'To ' + (m.to || 'unknown') : (m.from || 'Unknown sender'), m.internal_date, m.date));
-      if (m.attachment_count) button.append(attachmentLabel(m.attachment_count));
+      fillRow(button, {item: m, who: folder === 'sent' ? 'To ' + senderName(m.to || 'unknown') : senderName(m.from || 'Unknown sender'), subject: m.subject,
+        snippet: m.snippet, ms: m.internal_date, fallbackDate: m.date, topics: m.topics, attachments: m.attachment_count});
       button.addEventListener('click', () => { currentGroup = null; selectMessage(m.id); });
       list.append(button);
     }
@@ -774,23 +805,18 @@ function renderList(data) {
       if (g.messages.some(m => fresh.has(m.id))) button.classList.add('fresh');
       openBlock(ageOfItem(g), button);
       const last = g.last;
-      const top = el('div', undefined, 'group-title');
-      top.append(el('span', g.title || '(No subject)', 'group-name'));
-      const icons = topicIcons(g.topics);
-      if (icons) top.append(icons);
+      let badge = null;
       if (g.count > 1) {
-        const badge = el('span', g.unread_count ? g.unread_count + '/' + g.count : String(g.count), g.unread_count ? 'count-badge unread-badge' : 'count-badge');
+        badge = el('span', g.unread_count ? g.unread_count + '/' + g.count : String(g.count), g.unread_count ? 'count-badge unread-badge' : 'count-badge');
         badge.title = g.unread_count ? g.unread_count + ' unread of ' + g.count + ' messages' : g.count + ' messages';
-        top.append(badge);
+        if (filtersActive() && g.matches) badge.title += ' · ' + g.matches + ' match';
       }
-      const who = g.kind === 'person' ? (g.address || '') : (g.participants || []).join(', ');
-      button.append(top, rowMeta(g, who || 'Unknown', last.internal_date, last.date, g.kind === 'person' && g.person ? g.person.offset_minutes : null),
-        el('div', (last.direction === 'sent' ? 'You: ' : '') + (g.kind === 'person' ? (last.subject || '') + ' — ' : '') + (last.snippet || ''), 'meta group-snippet'));
       const person = g.kind === 'person' && userSettings.flags_enabled ? g.person : null;
       const card = person ? [person.role, person.company, person.city].filter(Boolean).join(' · ') : '';
-      if (card) button.append(el('div', card, 'person-line'));
-      if (filtersActive() && g.matches && g.count > 1) button.append(el('div', g.matches + ' of ' + g.count + ' messages match', 'meta'));
-      if (g.attachment_count) button.append(attachmentLabel(g.attachment_count));
+      const who = g.kind === 'person' ? (g.title || g.address || 'Unknown') : ((g.participants || []).map(senderName).join(', ') || 'Unknown');
+      fillRow(button, {item: g, who, badge, subject: g.kind === 'person' ? last.subject : g.title,
+        snippet: (last.direction === 'sent' ? 'You: ' : '') + (last.snippet || ''), ms: last.internal_date, fallbackDate: last.date,
+        topics: g.topics, attachments: g.attachment_count, title: g.kind === 'person' ? [g.address, card].filter(Boolean).join(' · ') : ''});
       button.addEventListener('click', () => {
         const old = currentGroup;
         currentGroup = g;
