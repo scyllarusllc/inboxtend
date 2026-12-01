@@ -203,7 +203,15 @@
   @media (min-width: 1024px) {
     .workspace-grid > .review-panel, .workspace-grid > .inbox-panel { position: sticky; top: 5rem; height: calc(100svh - 6.5rem); max-height: none; overflow-y: auto; overscroll-behavior: contain; }
   }
-  .translation-section { @apply mt-6 border-t border-slate-200 pt-5; }
+  /* One reading pane, one scroll area: the message on the left, its translation on the right (stacked when the pane is narrow). */
+  .review-panel { container-type: inline-size; }
+  .reading-grid { @apply grid gap-6; }
+  .review-col, .translation-col { @apply min-w-0; }
+  .translation-col { @apply border-t border-slate-200 pt-5; }
+  @container (min-width: 700px) {
+    .reading-grid:has(> .translation-col:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; }
+    .translation-col { border-top: 0; padding-top: 0; border-left: 1px solid rgb(226 232 240); padding-left: 1.5rem; }
+  }
   #messages { @apply grid grid-cols-[minmax(0,1fr)] gap-2; }
   .search-box { @apply mb-4; }
   .view-tabs, .filter-tabs { @apply flex w-full; }

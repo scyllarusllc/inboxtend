@@ -59,7 +59,7 @@ function clearTranslation() {
   translationCaption.textContent = '';
   translationPanel.hidden = true;   // It sits under the message, so there is nothing to show until one is open.
 }
-// The translation under the message uses offline language packs; saved translations are reused on reopening.
+// The translation beside the message uses offline language packs; saved translations are reused on reopening.
 async function showTranslation(id, force = false) {
   const language = userSettings.translate_language;
   translationPanel.hidden = false;
@@ -321,7 +321,6 @@ async function selectMessage(id) {
   const about = topicButtons(full.topics, code => { searchBox.value = 'topic:' + code; searchText = searchBox.value; reloadList(); window.scrollTo({top: 0, behavior: 'smooth'}); });
   if (full.important) { const banner = el('div', undefined, 'important-banner'); banner.append(icon('star'), document.createTextNode('Important')); banner.firstChild.classList.add('star-important'); head.unshift(banner); }
   detail.replaceChildren(...head, ...(about ? [about] : []), ...(person ? [person] : []), body);
-  body.after(translationPanel);   // The translation reads straight after the message, in the same scroll area.
   const attachments = renderAttachments(full);
   if (currentGroup && currentGroup.kind === 'person' && currentGroup.messages.length > 1) {
     const all = el('section', undefined, 'conversation-thread');
