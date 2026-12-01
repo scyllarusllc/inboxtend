@@ -195,7 +195,7 @@
   .task-tools > label { @apply grid min-w-40 flex-1 gap-1.5 text-sm font-medium text-slate-700; }
 
   /* Inbox workspace */
-  .workspace-grid { @apply grid items-start gap-5 lg:grid-cols-[minmax(300px,.8fr)_minmax(0,1.4fr)]; }
+  .workspace-grid { @apply grid items-start gap-5 lg:grid-cols-[clamp(260px,22vw,320px)_minmax(0,1fr)]; }
   /* Like Gmail: from 1024 px the list sits beside one reading pane (message, then its translation, one scroll area), each scrolling on its own; narrower, one column. */
   .workspace-grid > * { @apply min-w-0; }
   .workspace-grid > .review-panel { max-height: 80svh; overflow-y: auto; scrollbar-gutter: stable; }
@@ -208,7 +208,7 @@
   .reading-grid { @apply grid gap-6; }
   .review-col, .translation-col { @apply min-w-0; }
   .translation-col { @apply border-t border-slate-200 pt-5; }
-  @container (min-width: 700px) {
+  @container (min-width: 620px) {
     .reading-grid:has(> .translation-col:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; }
     .translation-col { border-top: 0; padding-top: 0; border-left: 1px solid rgb(226 232 240); padding-left: 1.5rem; }
   }
