@@ -313,7 +313,11 @@ def _soon(db, user_id):
 
 def list_tasks(db, now=None, user_id=1):
     hours = _soon(db, user_id)
-    rows = db.execute("SELECT t.*,(SELECT COUNT(*) FROM task_attachments a WHERE a.task_id=t.id) AS image_count FROM tasks t WHERE user_id=? ORDER BY status='done', due_date IS NULL, due_date, due_time, id", (user_id,))
+    # The mail a task came from (its anchor message) gives the person, conversation and subject the Tasks page groups by.
+    rows = db.execute("SELECT t.*,(SELECT COUNT(*) FROM task_attachments a WHERE a.task_id=t.id) AS image_count,"
+                      " g.peer_email AS peer_email, g.peer_name AS peer_name, g.subject AS mail_subject, g.thread_id AS mail_thread_id"
+                      " FROM tasks t LEFT JOIN gmail_messages g ON g.user_id=t.user_id AND g.message_id=COALESCE(NULLIF(t.anchor_message_id,''),t.message_id)"
+                      " WHERE t.user_id=? ORDER BY t.status='done', t.due_date IS NULL, t.due_date, t.due_time, t.id", (user_id,))
     return [decorate(r, now, hours) for r in rows]
 
 

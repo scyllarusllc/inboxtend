@@ -362,6 +362,9 @@
   /* Tasks: grouped by urgency, one compact card each */
   .task-group { @apply mt-5 first:mt-3; }
   .task-group-heading, .task-group-done > summary { @apply mb-2 flex items-center justify-between rounded-lg px-3 py-1.5 text-xs font-bold uppercase tracking-wider; }
+  .task-group:not([data-group]) .task-group-heading { @apply gap-2 bg-slate-100 text-sm font-semibold normal-case tracking-normal text-slate-800; }
+  .task-group:not([data-group]) .task-group-heading .group-count { @apply ml-auto shrink-0; }
+  .task-modes { @apply mb-3 w-full sm:w-auto; }
   .task-group[data-group="overdue"] .task-group-heading { @apply bg-amber-100 text-amber-900; }
   .task-group[data-group="due_soon"] .task-group-heading { @apply bg-indigo-100 text-indigo-900; }
   .task-group[data-group="later"] .task-group-heading { @apply bg-slate-100 text-slate-700; }

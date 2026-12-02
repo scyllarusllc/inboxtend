@@ -9,6 +9,44 @@ let openedTaskFromHash = false;
 const GROUPS = [['overdue', 'Overdue'], ['due_soon', 'Due soon'], ['later', 'Later and no deadline'], ['done', 'Completed']];
 const groupOf = task => task.status === 'done' ? 'done' : (task.deadline_state === 'overdue' ? 'overdue' : (task.deadline_state === 'due_soon' ? 'due_soon' : 'later'));
 let doneOpen = false;
+// How tasks are grouped: by deadline (default), or by the person, conversation or email they came from.
+let mode = ['deadline', 'people', 'threads', 'messages'].includes(localStorage.getItem('taskMode')) ? localStorage.getItem('taskMode') : 'deadline';
+const modeButtons = [...document.querySelectorAll('.task-modes button')];
+function groupKey(task) {
+  if (mode === 'people') return task.peer_email ? 'p:' + task.peer_email : 'none';
+  if (mode === 'threads') return task.mail_thread_id || task.thread_id ? 't:' + (task.mail_thread_id || task.thread_id) : (task.message_id ? 'm:' + task.message_id : 'none');
+  return task.anchor_message_id || task.message_id ? 'm:' + (task.anchor_message_id || task.message_id) : 'none';
+}
+function groupTitle(rows) {
+  const first = rows[0];
+  if (mode === 'people') return [first.peer_name || first.peer_email, first.peer_name ? first.peer_email : ''];
+  return [first.mail_subject || '(No subject)', ''];
+}
+// Groups holding open tasks come first (in the order of their most urgent task); groups that are all done go last.
+function renderGrouped(matching) {
+  const groups = new Map();
+  for (const task of matching) { const key = groupKey(task); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(task); }
+  const ordered = [...groups.entries()].sort((a, b) => (a[1].every(t => t.status === 'done') - b[1].every(t => t.status === 'done')));
+  for (const [key, rows] of ordered) {
+    const section = el('section', undefined, 'task-group');
+    const heading = el('h3', undefined, 'task-group-heading');
+    const [title, sub] = key === 'none' ? [mode === 'people' ? 'No known sender' : 'No source email', ''] : groupTitle(rows);
+    const label = el('span', title); label.className = 'min-w-0 truncate';
+    heading.append(label);
+    if (sub) heading.append(el('span', sub, 'font-normal normal-case tracking-normal text-slate-500'));
+    if (mode !== 'people' && key !== 'none') {
+      const open = el('a', undefined, 'task-link'); open.href = '/user/inbox?message=' + encodeURIComponent(rows[0].anchor_message_id || rows[0].message_id);
+      open.title = 'Open the email'; open.setAttribute('aria-label', 'Open the email'); open.append(icon('mail')); heading.append(open);
+    }
+    const open = rows.filter(t => t.status !== 'done').length;
+    heading.append(el('span', open === rows.length ? String(rows.length) : open + ' open · ' + rows.length, 'group-count'));
+    section.append(heading);
+    const list = el('div', undefined, 'task-group-list');
+    for (const task of rows) list.append(taskCard(task));
+    section.append(list);
+    taskList.append(section);
+  }
+}
 
 async function changeStatus(task, status) {
   try {
@@ -153,7 +191,7 @@ function renderTasks() {
   const term = taskSearch.value.trim().toLowerCase();
   const filter = taskFilter.value;
   const matching = cachedTasks.filter(task => {
-    const searchable = [task.title, task.description, task.owner, task.project_label, task.customer_label].filter(Boolean).join(' ').toLowerCase();
+    const searchable = [task.title, task.description, task.owner, task.project_label, task.customer_label, task.peer_name, task.peer_email, task.mail_subject].filter(Boolean).join(' ').toLowerCase();
     if (term && !searchable.includes(term)) return false;
     if (filter === 'active') return task.status !== 'done';
     if (filter === 'done') return task.status === 'done';
@@ -167,8 +205,8 @@ function renderTasks() {
     taskList.append(el('p', cachedTasks.length ? 'No tasks match the current filter.' : 'No saved tasks yet. Open an inbox message and suggest a task to create one.'));
     return;
   }
-  let opened = null;
-  for (const [key, name] of GROUPS) {
+  if (mode !== 'deadline') renderGrouped(matching);
+  else for (const [key, name] of GROUPS) {
     const rows = matching.filter(task => groupOf(task) === key);
     if (!rows.length) continue;
     const grouped = filter === 'all' || filter === 'active';   // A specific filter is already one group; the headings would repeat it.
@@ -270,6 +308,9 @@ async function syncOneMockJob() {
 }
 
 async function init() {
+  const paintModes = () => modeButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+  modeButtons.forEach(b => b.addEventListener('click', () => { mode = b.dataset.mode; localStorage.setItem('taskMode', mode); paintModes(); renderTasks(); }));
+  paintModes();
   taskSearch.addEventListener('input',renderTasks);
   taskFilter.addEventListener('change',renderTasks);
   taskRefresh.prepend(icon('refresh'));
