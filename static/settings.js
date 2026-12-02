@@ -97,8 +97,27 @@ async function init() {
       if (['downloading', 'installing'].includes(packs.installation.state)) pollPacks = setTimeout(() => showPacks().catch(error => { installStatus.textContent = error.message; }), 1500);
       return packs;
     };
+    let autoTimer = null;
+    const cancelAuto = () => { clearInterval(autoTimer); autoTimer = null; };
+    // If the language you translate into has no pack yet, start downloading one 10 seconds after this page opens
+    // (cancel or start it yourself within that time). Mail is translated from English by default.
+    const scheduleAutoInstall = packs => {
+      const target = result.settings.translate_language || 'zh';
+      const busy = ['downloading', 'installing'].includes(packs.installation.state);
+      if (!packs.runtime_ready || busy || target === 'en' || packs.installed.some(pair => pair.target === target)) return;
+      targetSelect.value = target; sourceSelect.value = 'en';
+      let left = 10;
+      const cancel = el('button', 'Cancel', 'link-button'); cancel.type = 'button';
+      const show = () => { installStatus.replaceChildren(`No pack translates into ${targetSelect.selectedOptions[0].text} yet. Downloading it automatically in ${left}s… `, cancel); };
+      cancel.addEventListener('click', () => { cancelAuto(); installStatus.textContent = 'Automatic download cancelled. Press “Download language pack” when you want it.'; });
+      show();
+      autoTimer = setInterval(() => {
+        if (--left > 0) { show(); return; }
+        cancelAuto(); installButton.click();
+      }, 1000);
+    };
     try {
-      await showPacks();
+      scheduleAutoInstall(await showPacks());
     } catch (error) {
       packStatus.textContent = 'Could not check installed language packs: ' + error.message;
       document.getElementById('installed-translation-packs').textContent = 'Installed packs unavailable';
@@ -111,6 +130,7 @@ async function init() {
       } catch (_) { /* The older server may not have the languages API either. */ }
     }
     installButton.addEventListener('click', async () => {
+      cancelAuto();
       if (sourceSelect.value === targetSelect.value) { installStatus.textContent = 'Choose two different languages.'; return; }
       installButton.disabled = true;
       installStatus.textContent = 'Starting download…';
