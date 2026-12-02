@@ -488,20 +488,34 @@ function websiteSkillCard(task) {
   return panel;
 }
 
+const CORRESPONDENCE_MODES = [['messages', 'Message', 'The email this task came from'], ['threads', 'Conversation', 'Every saved email in that conversation'], ['people', 'People', 'All saved emails with that person']];
+const CORRESPONDENCE_TITLES = {people: 'Emails with this person', threads: 'Emails in this conversation', messages: 'Source message'};
 function correspondenceCard(task) {
-  const box = section(({people:'Emails with this person',threads:'Emails in this conversation',messages:'Source message'})[task.source_scope] || 'Source emails');
+  let mode = CORRESPONDENCE_MODES.some(item => item[0] === task.source_scope) ? task.source_scope : 'messages';
+  const box = section(CORRESPONDENCE_TITLES[mode]);
+  const heading = box.querySelector('h2, h3');
+  const tabs = el('div', undefined, 'folder-tabs correspondence-modes');
+  tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', 'Show emails by');
+  const tabButtons = CORRESPONDENCE_MODES.map(([key, label, hint]) => {
+    const button = el('button', label); button.type = 'button'; button.title = hint; button.dataset.mode = key;
+    button.setAttribute('aria-pressed', String(key === mode));
+    return button;
+  });
+  tabs.append(...tabButtons);
+  box.append(tabs);
   const summary = el('p', 'Loading saved emails…', 'meta');
   const list = el('ol', undefined, 'correspondence-list');
   const more = el('button', 'Load more emails');
   more.type = 'button';
   more.hidden = true;
   box.append(summary, list, more);
-  let offset = 0;
+  let offset = 0, run = 0;
   const load = async () => {
     more.disabled = true;
+    const mine = run;
     try {
-      const result = await request('/api/tasks/' + task.id + '/correspondence?offset=' + offset);
-      if (!box.isConnected) return;
+      const result = await request('/api/tasks/' + task.id + '/correspondence?mode=' + mode + '&offset=' + offset);
+      if (!box.isConnected || mine !== run) return;   // Another mode was chosen meanwhile.
       summary.textContent = result.total ? result.total + ' saved email' + (result.total === 1 ? '' : 's') + (result.address ? ' with ' + result.address : '') : 'No saved source emails for this task.';
       for (const mail of result.messages) {
         const item = el('li', undefined, 'correspondence-item');
@@ -526,10 +540,19 @@ function correspondenceCard(task) {
       offset = result.next_offset;
       more.hidden = offset === null;
     } catch (error) {
+      if (mine !== run) return;
       summary.textContent = 'Could not load sender history: ' + error.message;
       more.hidden = true;
     } finally { more.disabled = false; }
   };
+  for (const button of tabButtons) button.addEventListener('click', () => {
+    if (button.dataset.mode === mode) return;
+    mode = button.dataset.mode; run++; offset = 0;
+    tabButtons.forEach(other => other.setAttribute('aria-pressed', String(other === button)));
+    if (heading) heading.textContent = CORRESPONDENCE_TITLES[mode];
+    summary.textContent = 'Loading saved emails…'; list.replaceChildren(); more.hidden = true;
+    load();
+  });
   more.addEventListener('click', load);
   load();
   return box;

@@ -111,20 +111,23 @@ def task_events(request: Request, task_id: int, user=Depends(current_user)):
 
 
 @router.get('/{task_id:int}/correspondence')
-def task_correspondence(request: Request, task_id: int, offset: int = 0, user=Depends(current_user)):
-    """Locally cached mail with the source message's correspondent."""
+def task_correspondence(request: Request, task_id: int, offset: int = 0, mode: str = '', user=Depends(current_user)):
+    """Locally cached mail around the task's source message. `mode` picks the view: messages (that one email), threads (its
+    conversation) or people (everything with that person); it defaults to the mode the task was created in."""
     if offset < 0: raise HTTPException(400, 'Invalid offset')
+    if mode not in ('', 'messages', 'threads', 'people'): raise HTTPException(400, 'Unknown mode')
     path = getattr(request.app.state, 'db_path', DEFAULT_DB)
     with model_session(path) as db:
         task = db.exec(select(Task).where(Task.id == task_id, Task.user_id == user['id'])).first()
         if task is None: raise HTTPException(404, 'Task not found')
         message_id = task.anchor_message_id or task.message_id
         scope = task.source_scope
+        chosen = mode or scope
     if not message_id:
         return json_result({'messages': [], 'total': 0, 'address': '', 'scope': scope, 'next_offset': None})
     with connection(path) as db:
         snapshot_count = db.execute('SELECT COUNT(*) FROM task_source_messages WHERE task_id=?',(task_id,)).fetchone()[0]
-        if snapshot_count:
+        if snapshot_count and chosen == scope:
             rows = db.execute('SELECT * FROM task_source_messages WHERE task_id=? ORDER BY internal_date DESC,message_id DESC LIMIT 50 OFFSET ?',
                               (task_id,offset)).fetchall()
             messages = [{'id':row['message_id'],'from':row['from_addr'],'to':row['to_addr'],
@@ -136,20 +139,21 @@ def task_correspondence(request: Request, task_id: int, offset: int = 0, user=De
             address = task.scope_key.split(':',1)[1] if scope=='people' and ':' in task.scope_key and not task.scope_key.startswith('single:') else ''
             return json_result({'messages':messages,'total':snapshot_count,'address':address,
                                 'scope':scope,'next_offset':next_offset})
-        source = db.execute('SELECT peer_email FROM gmail_messages WHERE user_id=? AND message_id=?',
+        source = db.execute('SELECT peer_email,thread_id FROM gmail_messages WHERE user_id=? AND message_id=?',
                             (user['id'], message_id)).fetchone()
-        if source is None or not source['peer_email']:
-            return json_result({'messages': [], 'total': 0, 'address': '', 'scope': scope, 'next_offset': None})
-        address = source['peer_email']
-        params = (user['id'], address)
-        where = 'user_id=? AND peer_email=?'
+        if source is None or (chosen == 'people' and not source['peer_email']) or (chosen == 'threads' and not source['thread_id']):
+            return json_result({'messages': [], 'total': 0, 'address': '', 'scope': chosen, 'next_offset': None})
+        address = source['peer_email'] if chosen == 'people' else ''
+        if chosen == 'people': params, where = (user['id'], address), 'user_id=? AND peer_email=?'
+        elif chosen == 'threads': params, where = (user['id'], source['thread_id']), 'user_id=? AND thread_id=?'
+        else: params, where = (user['id'], message_id), 'user_id=? AND message_id=?'
         total = db.execute('SELECT COUNT(*) FROM gmail_messages WHERE ' + where, params).fetchone()[0]
         rows = db.execute('SELECT * FROM gmail_messages WHERE ' + where +
                           ' ORDER BY internal_date DESC,message_id DESC LIMIT 50 OFFSET ?', (*params, offset)).fetchall()
     messages = [dict(mail_row(row), body_text=readable_body(row['body_text'],row['body_html']),
                      is_source=row['message_id'] == message_id) for row in rows]
     next_offset = offset + len(messages) if offset + len(messages) < total else None
-    return json_result({'messages': messages, 'total': total, 'address': address, 'scope': scope, 'next_offset': next_offset})
+    return json_result({'messages': messages, 'total': total, 'address': address, 'scope': chosen, 'next_offset': next_offset})
 
 
 @router.post('/{task_id:int}/project')
