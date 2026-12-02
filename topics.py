@@ -131,7 +131,7 @@ def clean(answer, count):
 
 def guess_batch(config, ids, entries, prefs):
     answer = ai.run_ai(config, ai.provider_of(prefs), prompt(entries), SCHEMA, model=prefs.get('ai_model', ''),
-                       timeout=prefs.get('ai_timeout', 60), wait=True)
+                       timeout=prefs.get('ai_timeout', 60), wait=True, background=True)
     return clean(answer, len(ids))
 
 

@@ -199,6 +199,8 @@ def models(config, provider) -> list:
 _BUSY: set = set()
 _BUSY_LOCK = threading.Lock()
 _SLOTS = threading.Semaphore(2)
+_BACKGROUND = threading.Semaphore(1)   # Background jobs (topics, sender details, websites) may use only one of the two slots,
+                                       # so a button you press is never refused because they are busy.
 
 
 def _explain(provider, stderr: str, code: int) -> str:
@@ -229,13 +231,16 @@ def _command(provider, path, work, schema_file, out_file, schema, model) -> list
     return cmd
 
 
-def run_ai(config, provider: str, prompt: str, schema: dict, *, model: str = '', timeout: int = 60, wait: bool = False, images=()) -> dict:
+def run_ai(config, provider: str, prompt: str, schema: dict, *, model: str = '', timeout: int = 60, wait: bool = False, images=(), background: bool = False) -> dict:
     info = PROVIDERS[provider]
     path = _binary(config, provider)
     if not path:
         raise AIError(f"{info['name']} CLI was not found. Install it and sign in with {info['login_hint']}, "
                       f"or set {info['bin_key']} in .env.")
+    if background and not _BACKGROUND.acquire(timeout=timeout if wait else 0.001):
+        raise AIBusy('The AI assistant is busy with another background job; try again in a moment.')
     if not _SLOTS.acquire(timeout=timeout if wait else 0.001):
+        if background: _BACKGROUND.release()
         raise AIBusy('The AI assistant is busy; try again in a moment.')
     try:
         with tempfile.TemporaryDirectory(prefix='inboxtend-ai-') as tmp:
@@ -301,6 +306,7 @@ def run_ai(config, provider: str, prompt: str, schema: dict, *, model: str = '',
             return data
     finally:
         _SLOTS.release()
+        if background: _BACKGROUND.release()
 
 
 def guard(user_id):

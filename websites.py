@@ -125,7 +125,7 @@ def run(db, config, user_id: int, user: dict, report=lambda **kw: None) -> None:
         guesses = {}
         if ask:
             answer = ai.run_ai(config, provider, _prompt(ask), SCHEMA,
-                               model=user.get('ai_model', ''), timeout=user.get('ai_timeout', 60), wait=True)
+                               model=user.get('ai_model', ''), timeout=user.get('ai_timeout', 60), wait=True, background=True)
             for item in answer.get('results', []) if isinstance(answer, dict) else []:
                 if not isinstance(item, dict) or type(item.get('id')) is not int:
                     continue
