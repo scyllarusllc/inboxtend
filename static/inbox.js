@@ -64,7 +64,7 @@ async function showTranslation(id, force = false) {
   const language = userSettings.translate_language;
   translationPanel.hidden = false;
   translationCaption.textContent = language;
-  if (!language) { translationBox.replaceChildren(el('p', 'Choose the language to translate into on the Settings page.', 'meta')); return; }
+  if (!language) { const fix = el('a', 'Settings → Translation', 'underline'); fix.href = '/user/settings#translation-settings'; const line = el('p', 'Choose the language to translate into in ', 'meta'); line.append(fix, '.'); translationBox.replaceChildren(line); return; }
   translationBox.replaceChildren(el('p', 'Translating locally… the result will be saved for next time.', 'meta'));
   let result;
   try { result = (await request('/api/translate', 'POST', {id, force})).translation; }
@@ -72,7 +72,13 @@ async function showTranslation(id, force = false) {
     if (selectedId !== id) return;
     const retry = iconButton('refresh', 'Try again');
     retry.addEventListener('click', () => showTranslation(id));
-    translationBox.replaceChildren(el('p', error.message, 'error'), retry);
+    const parts = [el('p', error.message, 'error')];
+    if (/Settings → Translation|language pack|Settings page/i.test(error.message)) {   // Point straight at the fix.
+      const fix = el('a', 'Open Settings → Translation', 'underline');
+      fix.href = '/user/settings#translation-settings';
+      const line = el('p'); line.append(fix); parts.push(line);
+    }
+    translationBox.replaceChildren(...parts, retry);
     return;
   }
   if (selectedId !== id) return;
