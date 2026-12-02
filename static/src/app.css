@@ -206,13 +206,19 @@
   .inbox-panel { @apply max-h-[60vh] overflow-y-auto border-b border-slate-200 px-1.5 pb-2; }
   .review-panel { @apply flex flex-col px-5 pb-6; container-type: inline-size; }
   @media (min-width: 1024px) {
-    .inbox-app { height: calc(100svh - 65px); display: flex; flex-direction: column; overflow: hidden; }
+    .inbox-app { height: calc(100svh - 65px - var(--footer-h)); display: flex; flex-direction: column; overflow: hidden; }
     .inbox-app .workspace-section { margin: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; }
     .inbox-app .workspace-grid { flex: 1; min-height: 0; }
     .inbox-panel, .review-panel { height: 100%; max-height: none; overflow-y: auto; overscroll-behavior: contain; }
     .inbox-panel { @apply border-b-0 border-r; }
-    body:has(.inbox-app) .site-footer { display: none; }
   }
+  /* Footer pinned to the bottom of the window from 1024 px; the page keeps room for it. */
+  @media (min-width: 1024px) {
+    :root { --footer-h: 2.25rem; }
+    body { padding-bottom: var(--footer-h); }
+    .site-footer { position: fixed; inset: auto 0 0 0; z-index: 30; height: var(--footer-h); flex-wrap: nowrap; align-items: center; overflow: hidden; white-space: nowrap; padding-block: 0; }
+  }
+  .inbox-panel, .review-panel, .task-scroll { scrollbar-width: thin; scrollbar-gutter: stable; }
   .reading-grid { @apply grid flex-1 gap-6; }
   .review-col, .translation-col { @apply min-w-0; }
   .translation-col { @apply border-t border-slate-200 pt-4; }
