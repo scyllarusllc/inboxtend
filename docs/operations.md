@@ -48,7 +48,7 @@ Things to know:
 
 ```bash
 sudo systemctl stop inboxtend
-cd /root/github/inboxtend/data
+cd /root/github/inboxtend/.data
 sudo rm -f tasks.sqlite3 tasks.sqlite3-wal tasks.sqlite3-shm
 zcat /var/backups/inboxtend/tasks-YYYYMMDD-HHMMSS-NNNNNN.sqlite3.gz | sudo tee tasks.sqlite3 >/dev/null
 sudo chmod 600 tasks.sqlite3

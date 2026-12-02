@@ -11,6 +11,7 @@ frontend/AGENTS.md
 *.sqlite3-wal
 *.sqlite3-shm
 *.sqlite3-journal
+.data
 data/
 .tasks/
 .DS_Store

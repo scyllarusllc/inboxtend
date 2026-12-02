@@ -16,7 +16,7 @@ from email.utils import getaddresses, parseaddr
 STATES = ('new', 'in_progress', 'waiting', 'done')
 PRIORITIES = ('low', 'medium', 'high')
 # INBOX_TEND_DB points the app at another database file (used by `make demo`); normally unset.
-DEFAULT_DB = Path(os.environ.get('INBOX_TEND_DB') or Path(__file__).resolve().parent / 'data' / 'tasks.sqlite3')
+DEFAULT_DB = Path(os.environ.get('INBOX_TEND_DB') or Path(__file__).resolve().parent / '.data' / 'tasks.sqlite3')
 
 
 def peer_for(label_ids, from_addr, to_addr):

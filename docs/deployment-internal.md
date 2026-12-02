@@ -26,7 +26,7 @@ The current app has **single-admin login but no account isolation** and delibera
 
 ## When the gates are met
 
-1. Stage a reviewed release in a separate directory under a dedicated service account. Keep `data/tasks.sqlite3` on a persistent private volume with restrictive ownership; back it up before upgrade. Schema migration runs on first database open and adds columns/indexes/events without deleting existing rows. Test migration against a copied database first.
+1. Stage a reviewed release in a separate directory under a dedicated service account. Keep `.data/tasks.sqlite3` on a persistent private volume with restrictive ownership; back it up before upgrade. Schema migration runs on first database open and adds columns/indexes/events without deleting existing rows. Test migration against a copied database first.
 2. Run the authenticated app on `127.0.0.1:<chosen-port>` under the VM's service manager with restart-on-failure and a writable data path. Do not run as root. Configure secrets through a protected service environment or secret manager, never repository files or command-line arguments.
 3. Route only the authenticated virtual host through Caddy (or the verified proxy), with HTTPS and a valid certificate. Ensure the firewall exposes only intended public ports and the app port is loopback-only. Preserve existing Caddy sites and test the candidate configuration before reload.
 4. Verify an unauthenticated request cannot see the inbox or task API; verify authorized access, CSRF, task isolation, persistence after restart, TLS certificate, logs, backup and restore. Only then enable real-mail consent and separately review OAuth scopes and retention.

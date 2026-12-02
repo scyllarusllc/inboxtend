@@ -10,12 +10,12 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LIVE="${INBOX_TEND_LIVE:-/srv/inboxtend}"
 UNIT="${INBOX_TEND_UNIT:-inboxtend}"
 PORT="${INBOX_TEND_PORT:-8765}"
-DB="${INBOX_TEND_DB:-/var/lib/inboxtend/data/tasks.sqlite3}"
+DB="${INBOX_TEND_DB:-/srv/inboxtend/.data/tasks.sqlite3}"
 PY="$LIVE/.venv/bin/python"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 # Never overwritten or removed on the live side: secrets, data, the virtualenv and old releases/backups.
 EXCLUDES=(--exclude=.git --exclude=.env --exclude='.env.*' --exclude=.venv --exclude=node_modules --exclude=__pycache__
-          --exclude='*.pyc' --exclude=data --exclude=backups --exclude=releases --exclude=current --exclude=rollback
+          --exclude='*.pyc' --exclude=.data --exclude=data --exclude=backups --exclude=releases --exclude=current --exclude=rollback
           --exclude=tests --exclude=frontend --exclude='*.sqlite3*' --exclude=client_secret'*'.json --exclude=credentials'*'.json
           --exclude=.tasks --exclude=.DS_Store)
 
@@ -56,7 +56,7 @@ dst.close(); src.close(); os.chmod(sys.argv[2], 0o600)
 PYEOF
 fi
 CODE_TAR="$LIVE/backups/code-pre-deploy-$STAMP.tar.gz"
-tar -C "$LIVE" -czf "$CODE_TAR" --exclude=./.venv --exclude=./backups --exclude=./releases --exclude=./rollback --exclude=./data --exclude=./.env --exclude=./node_modules --exclude=./__pycache__ .
+tar -C "$LIVE" -czf "$CODE_TAR" --exclude=./.venv --exclude=./backups --exclude=./releases --exclude=./rollback --exclude=./.data --exclude=./data --exclude=./.env --exclude=./node_modules --exclude=./__pycache__ .
 chmod 600 "$CODE_TAR"
 trap - ERR
 

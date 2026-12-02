@@ -59,7 +59,7 @@ def backup(db_path: Path, dest: Path, keep: int) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('--db', type=Path, default=ROOT / 'data' / 'tasks.sqlite3')
+    parser.add_argument('--db', type=Path, default=ROOT / '.data' / 'tasks.sqlite3')
     parser.add_argument('--dest', type=Path, default=Path(os.environ.get('INBOX_TEND_BACKUP_DIR', '/var/backups/inboxtend')))
     parser.add_argument('--keep', type=int, default=int(os.environ.get('INBOX_TEND_BACKUP_KEEP', '14')),
                         help='number of backups to keep (default 14)')
