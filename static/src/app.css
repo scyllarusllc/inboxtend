@@ -206,9 +206,9 @@
   .inbox-panel { @apply max-h-[60vh] overflow-y-auto border-b border-slate-200 px-1.5 pb-2; }
   .review-panel { @apply flex flex-col px-5 pb-6; container-type: inline-size; }
   @media (min-width: 1024px) {
-    .inbox-app { height: calc(100svh - 65px - var(--footer-h)); display: flex; flex-direction: column; overflow: hidden; }
+    .inbox-app { height: calc(100svh - 65px - var(--footer-h)); min-height: 0; flex: none; display: flex; flex-direction: column; overflow: hidden; }
     .inbox-app .workspace-section { margin: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-    .inbox-app .workspace-grid { flex: 1; min-height: 0; }
+    .inbox-app .workspace-grid { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
     .inbox-panel, .review-panel { height: 100%; max-height: none; overflow-y: auto; overscroll-behavior: contain; }
     .inbox-panel { @apply border-b-0 border-r; }
   }
