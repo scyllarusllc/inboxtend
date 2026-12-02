@@ -421,6 +421,9 @@
   .review-progress { @apply grid gap-1; }
   .progress-track { @apply h-3 w-full overflow-hidden rounded-full bg-slate-200; }
   .progress-fill { @apply h-full w-0 rounded-full bg-indigo-600 transition-[width] duration-500 ease-out; }
+  .ai-status .ai-progress { @apply mt-1 h-1.5 max-w-xs; }
+  .ai-status .progress-fill { @apply duration-300 ease-linear; }
+  .ai-details summary i, .ai-actions > h4 i { @apply text-indigo-500; }
   .ai-work-progress { flex-basis: 100%; min-width: 0; }
   .ai-work-progress .progress-fill { width: 35%; animation: ai-work-sweep 1.8s ease-in-out infinite; }
   .ai-work-progress.is-complete .progress-fill { width: 100%; animation: none; }

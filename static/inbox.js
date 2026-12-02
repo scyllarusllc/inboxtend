@@ -463,7 +463,8 @@ async function selectMessage(id) {
   paintRead();
   if (userSettings.ai_enabled) {
     const ai = el('details', undefined, 'ai-details');
-    ai.append(el('summary', 'AI assistant (' + aiProvider().name + ')'), aiControls(id, full));
+    const heading = el('summary'); heading.append(icon('ai'), ' AI assistant (' + aiProvider().name + ')');
+    ai.append(heading, aiControls(id, full));
     detail.append(ai);
   }
   detail.append(el('div',undefined,'task-slot'));
@@ -484,9 +485,10 @@ function iconToolbar(bar) {
 }
 function aiControls(id, message) {
   const box = el('div', undefined, 'ai-actions');
-  box.append(el('h4', 'AI assistant (' + aiProvider().name + ')'),
+  const title = el('h4'); title.append(icon('ai'), ' AI assistant (' + aiProvider().name + ')');
+  box.append(title,
     el('p', 'Only your chosen text action sends this message’s text to ' + aiProvider().vendor + '. Image analysis is done from the task in Tasks.', 'meta'));
-  const status = el('p', '', 'meta');
+  const status = el('div', '', 'meta ai-status');
   const guidance = document.createElement('input');
   guidance.type = 'text'; guidance.maxLength = 500; guidance.className = 'ai-guidance';
   guidance.placeholder = 'Optional: what should the reply say?';
@@ -494,9 +496,22 @@ function aiControls(id, message) {
   const write = iconButton('sparkles', 'Draft reply with AI');
   const run = async (button, work) => {
     suggest.disabled = write.disabled = true;
-    status.textContent = 'Asking ' + aiProvider().name + '… this can take up to ' + userSettings.ai_timeout + ' seconds.';
+    // The provider does not report progress, so the bar shows elapsed time against the time limit.
+    const limit = userSettings.ai_timeout, began = Date.now();
+    const label = el('span'), track = el('div', undefined, 'progress-track ai-progress'), fill = el('div', undefined, 'progress-fill');
+    track.setAttribute('role', 'progressbar'); track.setAttribute('aria-valuemin', '0'); track.setAttribute('aria-valuemax', String(limit));
+    track.append(fill);
+    const tick = () => {
+      const seconds = Math.min(limit, Math.floor((Date.now() - began) / 1000));
+      label.textContent = 'Asking ' + aiProvider().name + '… ' + seconds + 's of up to ' + limit + 's';
+      fill.style.width = Math.min(97, (Date.now() - began) / (limit * 10)) + '%';
+      track.setAttribute('aria-valuenow', String(seconds));
+    };
+    tick(); status.replaceChildren(label, track);
+    const timer = setInterval(tick, 250);
     try { await work(); status.textContent = ''; }
     catch (error) { status.textContent = error.message; }
+    clearInterval(timer);
     suggest.disabled = write.disabled = false;
   };
   suggest.addEventListener('click', () => run(suggest, async () => {
