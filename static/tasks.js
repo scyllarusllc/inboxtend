@@ -145,6 +145,12 @@ function taskCard(task) {
   if (task.customer_label) meta.append(el('span', '·'), el('span', 'Customer: ' + task.customer_label));
   if (task.assigned_agent) meta.append(el('span', '·'), el('span', 'Agent: ' + task.assigned_agent + ' (' + task.agent_status + ')'));
   if (task.image_count) meta.append(el('span', '·'), el('span', task.image_count + ' image(s) from the email'));
+  if (task.created_at) {
+    const created = new Date(task.created_at);
+    const stamp = el('span', 'Created ' + (Number.isNaN(created.getTime()) ? task.created_at : created.toLocaleString()));
+    stamp.title = task.created_at;
+    meta.append(el('span', '·'), stamp);
+  }
   item.append(head, meta);
   if (task.description) { const text = el('p', task.description, 'task-description'); text.title = 'Press to show all'; text.addEventListener('click', () => text.classList.toggle('expanded')); item.append(text); }
 
