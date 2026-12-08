@@ -2,7 +2,7 @@
 
 **Self-hosted Gmail and IMAP workspace · SQLite · AGPL-3.0**
 
-Inbox Tend copies Gmail and IMAP mail, including iCloud Mail, into SQLite on your server. It helps you review messages, translate text, and turn follow-up into tracked tasks. It never sends, deletes or trashes mail from a provider.
+Inbox Tend copies Gmail and IMAP mail, including iCloud Mail, into SQLite on your server. It helps you review messages, translate text, and turn follow-up into tracked tasks. Gmail replies can be sent after you review and confirm them. It never deletes or trashes mail from a provider.
 
 ![The Inbox: mail list with topic icons and flags, a Spanish message with its person card, and the English translation in a third column](static/screens/inbox.jpg)
 
@@ -45,7 +45,7 @@ Open `http://127.0.0.1:8765`. One FastAPI server serves the pages, API and stati
 
   ![Messages filtered by topic:money](static/screens/topics.jpg)
 - **Offline translation** (opt-in): Argos language packs translate the opened message on your server. The result appears to the right of the original, in the same reading pane (one scroll area, like Gmail; stacked below it on a narrow screen), and is saved in SQLite; translation does not call an AI provider. To keep local translation responsive, only the first 5,000 characters of a long message are translated; the original remains available. Install only the language directions you need (see below).
-- **Tasks:** review a suggested task, edit it, save it with owner, priority, deadline and status, with an audit history. Creating a task copies the selected scope's saved mail and attachments; image copies support translation and interpretation on the Tasks page after you press the AI button. Reply drafts are prepared for you and never sent.
+- **Tasks:** review a suggested task, edit it, save it with owner, priority, deadline and status, with an audit history. Creating a task copies the selected scope's saved mail and attachments; image copies support translation and interpretation on the Tasks page after you press the AI button. Reply drafts are prepared for review; in the Inbox, Gmail replies can be sent after confirmation when that account has write access.
 - **Inbox view controls task scope.** Create a task in People view to copy that person's saved mail and attachments, in Conversations view to copy that thread, or in Messages view to copy only the open message. The selected account filter also limits People scope. Each task keeps a database snapshot of its source mail and all locally stored attachments; image copies remain available in the task's Images section.
 - **Website project skill:** from a task's **Task project** section, enter a repository name and use `skill-website-createor` to build a local website with the Inbox Tend stack. Review its path, file list and README before the separate action that publishes a private GitHub repository. Requires the skill at `~/skill-website-createor`, Codex CLI, and GitHub CLI authentication for publishing.
 - **AgentSteers mock handoff (opt-in, disabled by default):** reviewed tasks can be sent from either the task list or expanded task details to a separately configured mock-only MCP service, with explicit confirmation and status display. No real Codex, GitHub write, or email send is performed. A fictional registration-page task is included in `make demo`. [Setup and limitations](docs/agentsteers-handoff.md).

@@ -384,7 +384,7 @@ async function selectMessage(id) {
     reply.disabled = true;
     try {
       const response = await request('/api/draft', 'POST', {id});
-      if (selectedId === id) draft.replaceChildren(el('h4', 'Unsent draft'), el('pre', response.draft));
+      if (selectedId === id) showReplyDraft(full, response.draft, 'Unsent draft');
     } catch (error) {
       if (selectedId === id) draft.replaceChildren(el('p', error.message, 'error'));
     } finally { reply.disabled = false; }
@@ -525,12 +525,43 @@ function aiControls(id, message) {
     copy.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(result.draft); copy.lastChild.textContent = 'Copied'; } catch (_) { copy.lastChild.textContent = 'Copy failed'; }
     });
-    draft.replaceChildren(el('h4', 'AI draft (not sent) — review and edit before using'), el('pre', result.draft), copy);
+    showReplyDraft(message, result.draft, 'AI draft (not sent) — review and edit before using', copy);
   }));
   box.append(suggest, el('span', ' '));
   if (!message.direction || message.direction !== 'sent') box.append(guidance, el('span', ' '), write);
   box.append(status);
   return box;
+}
+
+function showReplyDraft(message, body, heading, ...extra) {
+  const editor = el('textarea', undefined, 'reply-editor');
+  editor.value = body;
+  editor.rows = Math.max(8, Math.min(20, body.split('\n').length + 2));
+  editor.maxLength = 20000;
+  editor.setAttribute('aria-label', 'Reply text');
+  const account = accounts.find(item => item.id === message.account_id);
+  const send = iconButton('reply', 'Send reply');
+  const status = el('p', '', 'meta');
+  if (!account || account.provider !== 'gmail' || !account.write) {
+    send.disabled = true;
+    status.textContent = account?.provider === 'imap' ? 'Sending from IMAP is not configured.' : 'Allow Gmail write access for this account in Settings to send.';
+  }
+  send.addEventListener('click', async () => {
+    if (!editor.value.trim()) { status.textContent = 'Write a reply before sending.'; return; }
+    if (!confirm('Send this reply from ' + account.email + '?')) return;
+    send.disabled = true;
+    status.textContent = 'Sending…';
+    try {
+      await request('/api/reply/send', 'POST', {id: message.id, body: editor.value});
+      status.textContent = 'Reply sent.';
+      editor.readOnly = true;
+      reloadList();
+    } catch (error) {
+      status.textContent = error.message;
+      send.disabled = false;
+    }
+  });
+  draft.replaceChildren(el('h4', heading), editor, ...extra, send, status);
 }
 
 // ---- search and filters

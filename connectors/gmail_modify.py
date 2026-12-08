@@ -1,7 +1,7 @@
 """Gmail write access, kept deliberately tiny and apart from gmail_readonly.py.
 
-The only operations here set or clear the UNREAD label: on one message, or on a batch of messages at once. There is no code anywhere in Inbox
-Tend that sends mail, creates drafts, trashes or deletes messages, or changes any other label.
+The operations here set or clear the UNREAD label: on one message, or on a batch of messages at once.
+Sending an explicitly confirmed reply lives in gmail_send.py.
 
 The OAuth permission this needs (`gmail.modify`) is broader than what the code does: Google's wording for it is
 "read, compose and send emails ... except permanent deletion". Request it only when the user opts in.

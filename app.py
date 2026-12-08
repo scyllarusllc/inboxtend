@@ -1,4 +1,4 @@
-"""Local single-admin Gmail task workspace. Reads Gmail headers and snippets only; never sends email."""
+"""Local single-admin Gmail and IMAP task workspace."""
 from __future__ import annotations
 import json
 import os
@@ -14,6 +14,8 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs, quote
 import ai
 import gmail_web
+from connectors.gmail_send import send_reply, GmailSendError
+from email.utils import parseaddr
 import archive
 import important
 import imap_web
@@ -622,6 +624,33 @@ class Handler:
             if path == '/api/draft' and self.command == 'POST':
                 message = self._gmail_message(session,data.get('id'))
                 return self._json(200,{'draft':draft_reply(message),'sent':False,'template':True})
+            if path == '/api/reply/send' and self.command == 'POST':
+                message_id, body = data.get('id'), data.get('body')
+                if not isinstance(message_id,str) or not message_id or not isinstance(body,str) or not body.strip() or len(body)>20000:
+                    raise RequestError(400,'A message and reply text are required (up to 20,000 characters)')
+                with self._db() as db:
+                    row = db.execute('SELECT account_id,thread_id,from_addr,subject,headers_json,in_sent FROM gmail_messages WHERE user_id=? AND message_id=?',
+                                     (session['id'],message_id)).fetchone()
+                    if not row: raise RequestError(404,'Message is not in your mailbox')
+                    if row['in_sent']: raise RequestError(400,'Choose a received message to reply to')
+                    if row['account_id'] is None or row['account_id'] < 0: raise RequestError(400,'Sending from IMAP is not configured')
+                    account = gmail_web._account(db,session['id'],row['account_id'])
+                    if not gmail_web.write_access(db,session['id'],row['account_id']):
+                        raise RequestError(403,'Allow Gmail write access for this account in Settings before sending')
+                    recipient = parseaddr(row['from_addr'] or '')[1]
+                    if not re.fullmatch(r'[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+',recipient):
+                        raise RequestError(400,'The sender has no valid reply address')
+                    headers = json.loads(row['headers_json'] or '[]')
+                    header = lambda name: next((h.get('value','') for h in headers if isinstance(h,dict) and h.get('name','').lower()==name), '')
+                    reply_to = parseaddr(header('reply-to'))[1]
+                    if reply_to and re.fullmatch(r'[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+',reply_to): recipient = reply_to
+                    subject = row['subject'] or ''
+                    if not re.match(r'^\s*re\s*:',subject,re.I): subject = 'Re: ' + subject
+                    token = gmail_web._access_token(db,self.gmail_config,session['id'],account_id=row['account_id'])
+                    try:
+                        sent_id = send_reply(token,account['email'],recipient,subject,body,row['thread_id'],header('message-id'),header('references'))
+                    except GmailSendError as exc: raise RequestError(424,str(exc)) from None
+                return self._json(200,{'sent':True,'id':sent_id})
             if path == '/api/tasks' and self.command == 'POST':
                 self._gmail_message(session,data.get('message_id'))
                 with self._db() as db:
