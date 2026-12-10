@@ -130,7 +130,7 @@ def task_correspondence(request: Request, task_id: int, offset: int = 0, mode: s
         if snapshot_count and chosen == scope:
             rows = db.execute('SELECT * FROM task_source_messages WHERE task_id=? ORDER BY internal_date DESC,message_id DESC LIMIT 50 OFFSET ?',
                               (task_id,offset)).fetchall()
-            messages = [{'id':row['message_id'],'from':row['from_addr'],'to':row['to_addr'],
+            messages = [{'id':row['message_id'],'from':row['from_addr'],'to':row['to_addr'],'cc':row['cc_addr'],
                          'subject':row['subject'],'date':row['date_header'],'internal_date':row['internal_date'],
                          'snippet':row['snippet'],'body_text':readable_body(row['body_text'],row['body_html']),
                          'direction':'sent' if '"SENT"' in row['label_ids'] else 'received',

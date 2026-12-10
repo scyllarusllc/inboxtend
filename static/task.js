@@ -563,6 +563,7 @@ function correspondenceCard(task) {
         const participants = el('div', undefined, 'correspondence-people');
         if (mail.from) participants.append(el('div', 'From  ' + mail.from));
         if (mail.to) participants.append(el('div', 'To      ' + mail.to));
+        if (mail.cc) participants.append(el('div', 'Cc      ' + mail.cc));
         if (participants.childNodes.length) item.append(participants);
         if (mail.body_text || mail.snippet) {
           const full = el('details', undefined, 'correspondence-content');
@@ -623,6 +624,8 @@ function emailCard(task) {
   const box = section('From this email');
   const fill = m => {
     box.append(el('strong', m.subject || '(No subject)'), el('p', 'From ' + (m.from || 'unknown') + ' · ' + formatWhen(m.internal_date, m.date || ''), 'meta'));
+    if (m.to) box.append(el('p', 'To ' + m.to, 'meta'));
+    if (m.cc) box.append(el('p', 'Cc ' + m.cc, 'meta'));
     const text = readableMailText(m.body_text || m.snippet || '').replace(/https?:\/\/[^\s]+/gi, '[link]').replace(/\s+/g, ' ').trim();
     if (text) box.append(el('p', text.length > 360 ? text.slice(0, 360) + '…' : text, 'email-excerpt'));
     const more = el('a', 'Read the full email'); more.href = '/user/mail/' + encodeURIComponent(messageId); box.append(more);
