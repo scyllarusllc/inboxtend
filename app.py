@@ -684,6 +684,18 @@ class Handler:
                                                    'due_date':None,'due_time':None,'due_timezone':user['timezone']},session['id'])
                 return self._json(201,{'task':task,'existing':False})
             parts = path.strip('/').split('/')
+            if len(parts)==4 and parts[:2]==['api','tasks'] and parts[2].isdigit() and parts[3]=='sync-mail' and self.command == 'POST':
+                task_id = int(parts[2])
+                with self._db() as db:
+                    task = get_task(db,task_id,user_id=session['id'])
+                    if not task: raise RequestError(404,'Task not found')
+                    anchor = task['anchor_message_id'] or task['message_id']
+                    mail = db.execute('SELECT account_id FROM gmail_messages WHERE user_id=? AND message_id=?',
+                                      (session['id'],anchor)).fetchone()
+                    if not mail: raise RequestError(404,'Source email not found')
+                    if mail['account_id'] is not None and mail['account_id'] < 0:
+                        raise RequestError(501,'Task-only mail sync is not available for IMAP yet')
+                return self._json(202,{'sync':gmail_web.start_task_sync(self.db_path,self.gmail_config,session['id'],task_id)})
             if len(parts)==4 and parts[:2]==['api','tasks'] and parts[2].isdigit() and parts[3]=='regenerate-source' and self.command == 'POST':
                 task_id = int(parts[2])
                 scope = data.get('scope')
@@ -846,6 +858,11 @@ class Handler:
                 limit = prefs.effective(db,session['id'],self.gmail_config)['sync_max_messages'] if connected else None
             return self._json(200,{'configured':gmail_web.configured(self.gmail_config) or any(a['provider']=='imap' for a in accounts),'gmail_configured':gmail_web.configured(self.gmail_config),'connected':connected,'accounts':accounts,
                                    'last_sync':stamp,'stored':stored,'counts':counts,'write_access':writable,'remote':remote,'flags':guessing,'topics':labelling,'websites':linking,'sync_limit':limit,'sync':gmail_web.sync_progress(session['id'])})
+        if re.fullmatch(r'/api/tasks/\d+/sync-mail',path):
+            task_id = int(path.split('/')[3])
+            with self._db() as db:
+                if not get_task(db,task_id,user_id=session['id']): raise RequestError(404,'Task not found')
+            return self._json(200,{'sync':gmail_web.task_sync_progress(session['id'],task_id)})
         if path == '/api/connectors/gmail/messages':  # Local copy only; POST /sync talks to Gmail.
             query = parse_qs(urlparse(self.path).query)
             folder = query.get('folder',['inbox'])[0]

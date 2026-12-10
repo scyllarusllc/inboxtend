@@ -13,6 +13,33 @@ async function changeStatus(task, status) {
   await refreshTasks();
 }
 
+async function syncTaskMail(task, button, status) {
+  button.disabled = true;
+  status.textContent = 'Starting mail sync…';
+  try {
+    await request('/api/tasks/' + task.id + '/sync-mail', 'POST', {});
+    while (button.isConnected) {
+      const result = await request('/api/tasks/' + task.id + '/sync-mail');
+      const sync = result.sync || {};
+      status.textContent = sync.running
+        ? 'Syncing mail… ' + sync.done + ' of ' + sync.total + ' new messages.'
+        : sync.error || (sync.failed ? 'Mail sync finished with ' + sync.failed + ' failures.' : 'Mail sync complete. Updating this task’s source…');
+      if (!sync.running) {
+        if (sync.error || sync.failed) throw new Error(status.textContent);
+        await request('/api/tasks/' + task.id + '/regenerate-source', 'POST',
+          {scope: task.source_scope, revision: task.revision});
+        location.reload();
+        return;
+      }
+      await new Promise(resolve => window.setTimeout(resolve, 2000));
+    }
+  } catch (error) {
+    status.textContent = error.message;
+    notify(error.message, true);
+    button.disabled = false;
+  }
+}
+
 function aiPlanProgress() {
   const node = el('div', undefined, 'review-progress ai-work-progress');
   const track = el('div', undefined, 'progress-track');
@@ -250,7 +277,15 @@ function renderTask(task) {
   const edit = big('pencil', 'Edit');
   edit.addEventListener('click', () => { const f = document.getElementById('task-edit'); f.open = true; f.scrollIntoView({behavior: 'smooth', block: 'start'}); f.querySelector('input').focus({preventScroll: true}); });
   actions.append(edit);
-  card.append(actions);
+  if (task.source_provider !== 'demo' && anchorMessageId(task)) {
+    const sync = big('refresh', 'Sync mail');
+    sync.title = 'Sync only mail matching this task’s source, then update its saved mail and attachments.';
+    const syncStatus = el('p', '', 'meta task-sync-status');
+    syncStatus.setAttribute('role', 'status');
+    sync.addEventListener('click', () => syncTaskMail(task, sync, syncStatus));
+    actions.append(sync);
+    card.append(actions, syncStatus);
+  } else card.append(actions);
   detailBox.append(card);
   const planSection = el('section');
   planSection.id = 'task-plan-section';

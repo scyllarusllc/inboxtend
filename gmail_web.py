@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 import secrets
 import threading
 import time
@@ -19,7 +20,7 @@ except ImportError:  # Everything except Gmail works without the optional depend
     AESGCM = None
 from connectors.gmail_modify import MODIFY_SCOPE, GmailWriteError, set_unread as gmail_set_unread, clear_unread_many as gmail_clear_unread_many
 import logging
-from connectors.gmail_readonly import SCOPES, GmailReadError, GmailRateLimitError, cooldown_remaining, interactive, request_timeout, get_totals, get_address, list_message_ids, get_message_full, get_attachment
+from connectors.gmail_readonly import SCOPES, GmailReadError, GmailRateLimitError, cooldown_remaining, interactive, request_timeout, get_totals, get_address, list_message_ids, get_thread_message_ids, get_message_full, get_attachment
 from tasks import connection, peer_for
 import settings as prefs
 import mailsearch
@@ -743,6 +744,86 @@ def start_sync(db_path,config,user_id,account_id=None):
         ids = [account_id] if account_id is not None else [a['id'] for a in accounts(db,user_id)]
     threading.Thread(target=_background,args=(db_path,config,user_id,ids or [None]),daemon=True,name=f'gmail-sync-{user_id}').start()
     return sync_progress(user_id)
+
+
+_TASK_PROGRESS = {}
+
+def task_sync_progress(user_id, task_id):
+    with _LOCK:
+        return dict(_TASK_PROGRESS.get((user_id,task_id)) or
+                    {'running':False,'total':0,'done':0,'failed':0,'error':None})
+
+def _task_sync_background(db_path, config, user_id, task_id):
+    key = (user_id,task_id)
+    try:
+        with closing(connection(db_path)) as db:
+            task = db.execute('SELECT source_scope,scope_key,anchor_message_id,message_id FROM tasks WHERE id=? AND user_id=?',
+                              (task_id,user_id)).fetchone()
+            if task is None: raise GmailReadError('Task not found')
+            anchor = task['anchor_message_id'] or task['message_id']
+            mail = db.execute('SELECT account_id,thread_id,peer_email FROM gmail_messages WHERE user_id=? AND message_id=?',
+                              (user_id,anchor)).fetchone()
+            if mail is None: raise GmailReadError('Source email is not saved locally')
+            scope = task['source_scope']
+            if scope == 'people' and task['scope_key'].startswith('all:'):
+                account_ids = [a['id'] for a in accounts(db,user_id) if a['provider']=='gmail']
+            else: account_ids = [mail['account_id']]
+            settings = sync_settings(config,prefs.stored(db,user_id))
+            for account_id in account_ids:
+                account = _account(db,user_id,account_id)
+                prefix = account['prefix']
+                token = _access_token(db,config,user_id,account_id=account['id'])
+                if scope == 'messages':
+                    if not anchor.startswith(prefix): raise GmailReadError('Source email belongs to another account')
+                    ids = [anchor[len(prefix):]]
+                elif scope == 'threads':
+                    thread = mail['thread_id'] or ''
+                    if not thread.startswith(prefix): raise GmailReadError('Conversation ID is unavailable')
+                    ids = get_thread_message_ids(token,thread[len(prefix):])
+                elif scope == 'people':
+                    address = mail['peer_email'] or ''
+                    if not address or not re.fullmatch(r'[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+',address):
+                        raise GmailReadError('Sender address is unavailable')
+                    ids, page = [], None
+                    while True:
+                        result = list_message_ids(token,max_results=100,query='in:anywhere from:' + address,page_token=page)
+                        ids.extend(result['message_ids'])
+                        page = result['next_page_token']
+                        if len(ids) > 10000: raise GmailReadError('Sender has more than 10,000 emails; narrow the source first')
+                        if not page: break
+                else: raise GmailReadError('Unknown task source')
+                with _LOCK: _TASK_PROGRESS[key]['total'] += len(ids)
+                for mid in dict.fromkeys(ids):
+                    try:
+                        item = _fetch(token,mid,settings['attachment_max'])
+                        labels = item.get('label_ids',[])
+                        with db:
+                            _store(db,user_id,item,in_inbox=int('INBOX' in labels),account=account)
+                            db.execute('UPDATE gmail_messages SET in_inbox=?,in_sent=? WHERE user_id=? AND message_id=?',
+                                       (int('INBOX' in labels),int('SENT' in labels),user_id,prefix + mid))
+                        with _LOCK: _TASK_PROGRESS[key]['done'] += 1
+                    except (GmailReadError,ValueError) as exc:
+                        with _LOCK:
+                            _TASK_PROGRESS[key]['failed'] += 1
+                            _TASK_PROGRESS[key]['error'] = str(exc)
+            if _TASK_PROGRESS[key]['total'] == 0: raise GmailReadError('No mail found for this task source')
+    except (GmailConnectionError,GmailReadError,ValueError) as exc:
+        with _LOCK: _TASK_PROGRESS[key]['error'] = str(exc)
+    except Exception:
+        log.exception('targeted task mail sync failed')
+        with _LOCK: _TASK_PROGRESS[key]['error'] = 'Task mail sync failed unexpectedly'
+    finally:
+        with _LOCK: _TASK_PROGRESS[key]['running'] = False
+
+def start_task_sync(db_path, config, user_id, task_id):
+    key = (user_id,task_id)
+    with _LOCK:
+        if _TASK_PROGRESS.get(key,{}).get('running'):
+            return dict(_TASK_PROGRESS[key])
+        _TASK_PROGRESS[key] = {'running':True,'total':0,'done':0,'failed':0,'error':None}
+    threading.Thread(target=_task_sync_background,args=(db_path,config,user_id,task_id),
+                     daemon=True,name=f'task-mail-sync-{user_id}-{task_id}').start()
+    return task_sync_progress(user_id,task_id)
 
 _AUTO_LAST = {}
 

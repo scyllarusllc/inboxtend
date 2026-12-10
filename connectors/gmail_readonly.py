@@ -173,6 +173,16 @@ def list_message_ids(token: str, *, max_results: int = 20, query: str = "",
     return {"message_ids": ids, "next_page_token": result.get("nextPageToken")}
 
 
+def get_thread_message_ids(token: str, thread_id: str, *, opener=urlopen) -> list[str]:
+    """Return every message ID in one Gmail conversation."""
+    if not isinstance(thread_id, str) or not thread_id or not all(ch.isalnum() or ch in '-_' for ch in thread_id):
+        raise ValueError('Invalid thread ID')
+    result = _get_json(token, '/threads/' + quote(thread_id, safe=''), {'format':'minimal'},
+                       opener=opener, max_bytes=10_000_000)
+    return [item['id'] for item in result.get('messages', [])
+            if isinstance(item, dict) and isinstance(item.get('id'), str)]
+
+
 def get_message_metadata(token: str, message_id: str, *, opener=urlopen) -> dict:
     """Get header-only metadata; does not download email bodies or attachments."""
     if (not isinstance(message_id, str) or not message_id or
