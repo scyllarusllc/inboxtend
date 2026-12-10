@@ -197,12 +197,32 @@ function renderTask(task) {
   head.append(check, title);
   card.append(head);
 
-  const due = el('p', dueText(task), 'task-due');
-  due.dataset.state = finished ? 'done' : task.deadline_state;
-  card.append(due);
+  const overview = el('div', undefined, 'task-overview');
+  const statusNames = {new: 'New', in_progress: 'In progress', waiting: 'Waiting', done: 'Done'};
+  for (const [label, value] of [
+    ['Status', statusNames[task.status] || task.status.replaceAll('_', ' ')],
+    ['Owner', task.owner || 'Unassigned'],
+    ['Priority', task.priority + ' priority'],
+    ['Deadline', task.due_date ? dueText(task) : 'No deadline set']
+  ]) {
+    const item = el('div', undefined, 'task-overview-item');
+    item.append(el('span', label, 'task-overview-label'), el('strong', value));
+    overview.append(item);
+  }
+  card.append(overview);
+
+  const navigation = el('nav', undefined, 'task-jump-nav');
+  navigation.setAttribute('aria-label', 'Task sections');
+  for (const [label, target] of [['Evidence', 'task-evidence'], ['Files', 'task-files-section'], ['AI plan', 'task-plan-section'], ['History', 'task-history']]) {
+    const link = el('a', label);
+    link.href = '#' + target;
+    navigation.append(link);
+  }
+  card.append(navigation);
+
   const chips = el('div', undefined, 'task-chips');
   if (task.priority === 'high' && !finished) chips.dataset.tone = 'high';
-  for (const [name, value] of [['Priority', task.priority + ' priority'], ['Source', ({people:'People',threads:'Conversation',messages:'Message'})[task.source_scope] || 'Message'], ['Owner', task.owner], ['Project', task.project_label], ['Customer', task.customer_label],
+  for (const [name, value] of [['Source', ({people:'People',threads:'Conversation',messages:'Message'})[task.source_scope] || 'Message'], ['Project', task.project_label], ['Customer', task.customer_label],
       ['Agent', task.assigned_agent ? task.assigned_agent + ' (' + task.agent_status + ')' : '']]) {
     if (value) chips.append(el('span', name === 'Priority' ? value : name + ': ' + value, 'task-pill'));
   }
@@ -212,7 +232,7 @@ function renderTask(task) {
   // Big buttons: the things a person does with a task, one press each.
   const actions = el('div', undefined, 'hero-actions');
   const big = (name, text, kind) => { const b = iconButton(name, text); b.className = 'big-action' + (kind ? ' ' + kind : ''); return b; };
-  const main = finished ? big('refresh', 'Reopen task') : big('check', 'Mark as done', 'primary');
+  const main = finished ? big('refresh', 'Reopen task') : big('check', 'Mark as done');
   main.addEventListener('click', () => { main.disabled = true; changeStatus(task, finished ? 'new' : 'done'); });
   actions.append(main);
   if (!finished) {
@@ -231,20 +251,11 @@ function renderTask(task) {
   edit.addEventListener('click', () => { const f = document.getElementById('task-edit'); f.open = true; f.scrollIntoView({behavior: 'smooth', block: 'start'}); f.querySelector('input').focus({preventScroll: true}); });
   actions.append(edit);
   card.append(actions);
-  card.append(projectCard(task));
   detailBox.append(card);
-  if (lastPlan) detailBox.append(planPanel(lastPlan, task));   // Full width: English plan on the left, its Chinese translation on the right.
-  {
-    const pair = el('div', undefined, 'plan-pair');
-    const reviewBox = el('div', undefined, 'task-image-review');
-    const files = taskProjectFiles(task);
-    if (task.image_count) {
-      const images = taskImageDetails(task, reviewBox);
-      files.append(images);
-      pair.append(section('Files', files), section('Extracted text and AI explanation', reviewBox));
-    } else pair.append(section('Files', files));
-    detailBox.append(pair);
-  }
+  const planSection = el('section');
+  planSection.id = 'task-plan-section';
+  planSection.append(el('h2', 'Work plan', 'task-region-title'), projectCard(task));
+  if (lastPlan) planSection.append(planPanel(lastPlan, task));
   // Two columns on a wide screen: the work (plan, images, edit) on the left, context (email, history) on the right.
   const columns = el('div', undefined, 'task-columns');
   const mainCol = el('div', undefined, 'task-main');
@@ -252,7 +263,18 @@ function renderTask(task) {
   columns.append(mainCol, side);
   detailBox.append(columns);
 
-  if (task.message_id) mainCol.append(correspondenceCard(task));
+  if (task.message_id) {
+    const evidence = section('Evidence', correspondenceCard(task));
+    evidence.id = 'task-evidence';
+    mainCol.append(evidence);
+  }
+  const reviewBox = el('div', undefined, 'task-image-review');
+  const files = taskProjectFiles(task);
+  const filesSection = section('Files', files);
+  filesSection.id = 'task-files-section';
+  if (task.image_count) files.append(taskImageDetails(task, reviewBox));
+  mainCol.append(filesSection);
+  if (task.image_count) mainCol.append(section('Extracted text and AI explanation', reviewBox));
   
   const editBox = el('details', undefined, 'panel task-section task-edit');
   editBox.id = 'task-edit';
@@ -266,7 +288,10 @@ function renderTask(task) {
   const history = taskHistoryDetails(task);
   history.open = true;
   const stamps = el('p', 'Created ' + (task.created_at ? new Date(task.created_at).toLocaleString() : '—') + ' · Updated ' + (task.updated_at ? new Date(task.updated_at).toLocaleString() : '—'), 'meta');
-  side.append(section('History', history, stamps));
+  const historySection = section('History', history, stamps);
+  historySection.id = 'task-history';
+  side.append(historySection);
+  detailBox.append(planSection);
 }
 
 function taskProjectFiles(task) {
@@ -488,34 +513,45 @@ function websiteSkillCard(task) {
   return panel;
 }
 
-const CORRESPONDENCE_MODES = [['messages', 'Message', 'The email this task came from'], ['threads', 'Conversation', 'Every saved email in that conversation'], ['people', 'People', 'All saved emails with that person']];
+const CORRESPONDENCE_MODES = [['messages', 'Message', 'Regenerate from the source email'], ['threads', 'Conversation', 'Regenerate from its saved conversation'], ['people', 'People', 'Regenerate from saved mail with this person']];
 const CORRESPONDENCE_TITLES = {people: 'Emails with this person', threads: 'Emails in this conversation', messages: 'Source message'};
 function correspondenceCard(task) {
-  let mode = CORRESPONDENCE_MODES.some(item => item[0] === task.source_scope) ? task.source_scope : 'messages';
+  const mode = CORRESPONDENCE_MODES.some(item => item[0] === task.source_scope) ? task.source_scope : 'messages';
   const box = section(CORRESPONDENCE_TITLES[mode]);
-  const heading = box.querySelector('h2, h3');
-  const tabs = el('div', undefined, 'folder-tabs correspondence-modes');
-  tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', 'Show emails by');
-  const tabButtons = CORRESPONDENCE_MODES.map(([key, label, hint]) => {
-    const button = el('button', label); button.type = 'button'; button.title = hint; button.dataset.mode = key;
-    button.setAttribute('aria-pressed', String(key === mode));
+  box.append(el('p', 'Choose a source to regenerate this task’s saved emails and attachments. Task details stay as edited; AI results from the old source are cleared.', 'meta'));
+  const actions = el('div', undefined, 'correspondence-modes');
+  actions.setAttribute('role', 'group'); actions.setAttribute('aria-label', 'Regenerate task from source');
+  const buttons = CORRESPONDENCE_MODES.map(([key, label, hint]) => {
+    const button = el('button', 'Re-generate task from ' + label, 'icon-button');
+    button.type = 'button'; button.title = hint; button.dataset.mode = key;
+    if (key === mode) button.classList.add('is-current');
+    button.addEventListener('click', async () => {
+      if (!window.confirm('Regenerate this task from ' + label.toLowerCase() + ' emails? Saved source emails and attachments will be replaced; previous AI plans and image reviews will be cleared.')) return;
+      buttons.forEach(item => { item.disabled = true; });
+      try {
+        await request('/api/tasks/' + task.id + '/regenerate-source', 'POST', {scope: key, revision: task.revision});
+        location.reload();
+      } catch (error) {
+        notify(error.message, true);
+        buttons.forEach(item => { item.disabled = false; });
+      }
+    });
     return button;
   });
-  tabs.append(...tabButtons);
-  box.append(tabs);
+  actions.append(...buttons);
+  box.append(actions);
   const summary = el('p', 'Loading saved emails…', 'meta');
   const list = el('ol', undefined, 'correspondence-list');
   const more = el('button', 'Load more emails');
   more.type = 'button';
   more.hidden = true;
   box.append(summary, list, more);
-  let offset = 0, run = 0;
+  let offset = 0;
   const load = async () => {
     more.disabled = true;
-    const mine = run;
     try {
       const result = await request('/api/tasks/' + task.id + '/correspondence?mode=' + mode + '&offset=' + offset);
-      if (!box.isConnected || mine !== run) return;   // Another mode was chosen meanwhile.
+      if (!box.isConnected) return;
       summary.textContent = result.total ? result.total + ' saved email' + (result.total === 1 ? '' : 's') + (result.address ? ' with ' + result.address : '') : 'No saved source emails for this task.';
       for (const mail of result.messages) {
         const item = el('li', undefined, 'correspondence-item');
@@ -540,19 +576,10 @@ function correspondenceCard(task) {
       offset = result.next_offset;
       more.hidden = offset === null;
     } catch (error) {
-      if (mine !== run) return;
       summary.textContent = 'Could not load sender history: ' + error.message;
       more.hidden = true;
     } finally { more.disabled = false; }
   };
-  for (const button of tabButtons) button.addEventListener('click', () => {
-    if (button.dataset.mode === mode) return;
-    mode = button.dataset.mode; run++; offset = 0;
-    tabButtons.forEach(other => other.setAttribute('aria-pressed', String(other === button)));
-    if (heading) heading.textContent = CORRESPONDENCE_TITLES[mode];
-    summary.textContent = 'Loading saved emails…'; list.replaceChildren(); more.hidden = true;
-    load();
-  });
   more.addEventListener('click', load);
   load();
   return box;

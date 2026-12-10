@@ -391,6 +391,15 @@
   .task-description.expanded { @apply line-clamp-none; }
   .back-link { @apply mb-1 inline-block text-sm font-semibold text-slate-600 no-underline hover:text-slate-900; }
   .task-hero { @apply gap-3; }
+  .task-overview { @apply grid gap-2 sm:grid-cols-2 lg:grid-cols-4; }
+  .task-overview-item { @apply grid gap-0.5 rounded-lg bg-slate-50 px-3 py-2 text-sm; }
+  .task-overview-label { @apply text-xs font-semibold uppercase tracking-wide text-slate-500; }
+  .task-overview-item strong { @apply break-words text-slate-800; }
+  .task-jump-nav { @apply flex flex-wrap gap-2 border-y border-slate-100 py-3; }
+  .task-jump-nav a { @apply rounded-lg px-3 py-1.5 text-sm font-semibold text-indigo-700 no-underline hover:bg-indigo-50; }
+  .task-region-title { @apply mb-3 text-sm font-bold uppercase tracking-wider text-slate-500; }
+  #task-plan-section { @apply grid gap-4; }
+  #task-evidence, #task-files-section, #task-plan-section, #task-history { scroll-margin-top: 5rem; }
   .task-hero .task-header h1 { @apply m-0 min-w-0 flex-1 text-xl; }
   .task-hero[data-status="done"] .task-header h1 { @apply text-slate-500 line-through; }
   .task-hero > .task-due, .task-hero > .task-body { @apply sm:pl-10; }
@@ -434,6 +443,8 @@
   @media (prefers-reduced-motion: reduce) { .ai-work-progress .progress-fill { width: 100%; opacity: .45; animation: none; } }
   .task-chips { @apply flex flex-wrap gap-2 sm:pl-10; }
   .task-columns { @apply grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]; }
+  .correspondence-modes { @apply flex flex-wrap gap-2; }
+  .correspondence-modes .is-current { @apply border-indigo-300 bg-indigo-50 text-indigo-800; }
   .task-main, .task-side { @apply grid min-w-0 gap-4; }
   .task-edit > summary { @apply cursor-pointer text-sm font-bold uppercase tracking-wider text-slate-500; }
   .task-edit[open] > summary { @apply mb-3; }
@@ -452,7 +463,7 @@
   .project-previews[hidden] { display: none; }
   .project-previews > h3 { @apply m-0 text-sm font-bold uppercase tracking-wider text-slate-500; }
   .project-attachment { @apply min-w-0; }
-  .task-project { @apply grid gap-2 border-t border-slate-200 pt-4 sm:ml-10; }
+  .task-project { @apply grid gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm; }
   .task-project > h2 { @apply m-0 text-sm font-bold uppercase tracking-wider text-slate-500; }
   .task-project > p { @apply m-0; }
   .correspondence-list { @apply grid list-none gap-0 p-0; }

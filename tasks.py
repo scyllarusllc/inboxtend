@@ -387,6 +387,50 @@ def task_for_scope(db, source, user_id=1):
     return decorate(row, due_soon_hours=_soon(db,user_id)) if row else None
 
 
+def regenerate_task_source(db, task_id, user_id, scope, revision):
+    """Replace this task's saved mail scope while preserving its edited task fields."""
+    with db:
+        task = db.execute('SELECT * FROM tasks WHERE id=? AND user_id=?', (task_id,user_id)).fetchone()
+        if task is None: return None
+        if revision != task['revision']: raise ConflictError('Task changed; reload before regenerating')
+        anchor = task['anchor_message_id'] or task['message_id']
+        account_id = None
+        if task['source_scope'] == 'people' and task['scope_key'].startswith('all:'):
+            account_id = None
+        elif task['source_scope'] == 'people' and ':' in task['scope_key'] and not task['scope_key'].startswith('single:'):
+            prefix = task['scope_key'].split(':',1)[0]
+            if prefix.isdigit(): account_id = int(prefix)
+        source = scope_source(db,user_id,anchor,scope,account_id)
+        other = task_for_scope(db,source,user_id)
+        if other and other['id'] != task_id: raise ConflictError('A task already exists for this source')
+        now = _now()
+        db.execute('DELETE FROM task_image_texts WHERE task_id=?', (task_id,))
+        db.execute('DELETE FROM task_image_reviews WHERE task_id=?', (task_id,))
+        db.execute('DELETE FROM task_ai_plans WHERE task_id=?', (task_id,))
+        db.execute('DELETE FROM task_attachments WHERE task_id=?', (task_id,))
+        db.execute('DELETE FROM task_source_attachments WHERE task_id=?', (task_id,))
+        db.execute('DELETE FROM task_source_messages WHERE task_id=?', (task_id,))
+        db.execute('''UPDATE tasks SET message_id=?,source_provider=?,source_scope=?,scope_key=?,thread_id=?,
+                      anchor_message_id=?,updated_at=?,revision=revision+1 WHERE id=?''',
+                   (source['id'],source['provider'],scope,source['scope_key'],source['thread_id'],
+                    anchor,now,task_id))
+        for source_id in source['source_ids']:
+            db.execute('''INSERT INTO task_source_messages(task_id,message_id,account_id,from_addr,to_addr,cc_addr,subject,date_header,internal_date,body_text,body_html,snippet,headers_json,label_ids)
+                SELECT ?,message_id,account_id,from_addr,to_addr,cc_addr,subject,date_header,internal_date,body_text,body_html,snippet,headers_json,label_ids
+                FROM gmail_messages WHERE user_id=? AND message_id=?''',(task_id,user_id,source_id))
+            db.execute('''INSERT INTO task_source_attachments(task_id,message_id,filename,mime_type,size_bytes,content,skipped_reason)
+                SELECT ?,message_id,filename,mime_type,size_bytes,content,skipped_reason
+                FROM gmail_attachments WHERE user_id=? AND message_id=?''',(task_id,user_id,source_id))
+            db.execute('''INSERT INTO task_attachments(task_id,filename,mime_type,size_bytes,content,skipped_reason)
+                SELECT ?,filename,mime_type,size_bytes,content,skipped_reason
+                FROM gmail_attachments WHERE user_id=? AND message_id=? AND mime_type LIKE 'image/%' ''',
+                (task_id,user_id,source_id))
+        db.execute('INSERT INTO task_events(task_id,action,changes,created_at) VALUES(?,?,?,?)',
+                   (task_id,'source_regenerated',json.dumps({'old_scope':task['source_scope'],
+                    'source_scope':scope,'source_count':len(source['source_ids'])}),now))
+    return get_task(db,task_id,user_id=user_id)
+
+
 def create_task(db, message, fields, user_id=1):
     title = _text(fields.get('title'), 'title', 200, True)
     description = _text(fields.get('description'), 'description', 1000)

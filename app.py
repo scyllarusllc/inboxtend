@@ -32,7 +32,7 @@ import agentsteers_bridge
 import integration_feed
 from task_project import export_task, project_path, read_project
 from auth import AuthManager, SESSION_SECONDS, cookie_token, read_config
-from tasks import connection, DEFAULT_DB, get_task, task_for_source, scope_source, task_for_scope, create_task, update_task, delete_task, task_images, task_image, save_task_image_review, task_work_plan, save_task_work_plan, rotate_task_image, task_image_review, ConflictError, reserve_agentsteers_dispatch, record_agentsteers_update
+from tasks import connection, DEFAULT_DB, get_task, task_for_source, scope_source, task_for_scope, create_task, update_task, regenerate_task_source, delete_task, task_images, task_image, save_task_image_review, task_work_plan, save_task_work_plan, rotate_task_image, task_image_review, ConflictError, reserve_agentsteers_dispatch, record_agentsteers_update
 
 ROOT = Path(__file__).resolve().parent
 _TRANSLATION_TIMINGS = {}
@@ -684,6 +684,15 @@ class Handler:
                                                    'due_date':None,'due_time':None,'due_timezone':user['timezone']},session['id'])
                 return self._json(201,{'task':task,'existing':False})
             parts = path.strip('/').split('/')
+            if len(parts)==4 and parts[:2]==['api','tasks'] and parts[2].isdigit() and parts[3]=='regenerate-source' and self.command == 'POST':
+                task_id = int(parts[2])
+                scope = data.get('scope')
+                if scope not in ('messages','threads','people'): raise RequestError(400,'Unknown task source')
+                with self._db() as db:
+                    task = regenerate_task_source(db,task_id,session['id'],scope,data.get('revision'))
+                if task is None: raise RequestError(404,'Task not found')
+                export_task(self.db_path,session['id'],task_id)
+                return self._json(200,{'task':task})
             if len(parts)==6 and parts[:2]==['api','tasks'] and parts[2].isdigit() and parts[3]=='images' and parts[4].isdigit() and parts[5]=='rotate' and self.command == 'POST':
                 if data.get('rotation') not in (0,90,180,270) or type(data.get('rotation')) is not int: raise RequestError(400,'Rotation must be 0, 90, 180 or 270')
                 with self._db() as db:

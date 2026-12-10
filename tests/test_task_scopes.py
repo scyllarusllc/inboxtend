@@ -7,12 +7,36 @@ import sqlite3
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 
-from tasks import connection, create_task, scope_source, task_for_scope
+from tasks import connection, create_task, scope_source, task_for_scope, regenerate_task_source, ConflictError
 from task_project import export_task
 from asgi import app, RequestAdapter
 
 
 class TaskScopeTests(unittest.TestCase):
+    def test_regenerate_updates_same_task_and_replaces_source_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = str(Path(directory) / 'data.sqlite3')
+            with connection(path) as db:
+                for mid in ('m1', 'm2'):
+                    db.execute('INSERT INTO gmail_messages(user_id,message_id,peer_email,thread_id,account_id,fetched_at) '
+                               'VALUES(1,?,?,?,1,0)', (mid,'person@example.org','thread-1'))
+                db.commit()
+                task = create_task(db, scope_source(db,1,'m1','messages'),
+                                   {'title':'Edited title','description':'Keep this','priority':'high'}, 1)
+                db.execute("INSERT INTO task_ai_plans(task_id,user_id,result_json,created_at) VALUES(?,?,?,?)",
+                           (task['id'],1,'{}','2026-01-01'))
+                db.commit()
+                updated = regenerate_task_source(db,task['id'],1,'people',task['revision'])
+                self.assertEqual(updated['id'], task['id'])
+                self.assertEqual(updated['title'], 'Edited title')
+                self.assertEqual(updated['source_scope'], 'people')
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM task_source_messages WHERE task_id=?',
+                                            (task['id'],)).fetchone()[0],2)
+                self.assertEqual(db.execute('SELECT COUNT(*) FROM task_ai_plans WHERE task_id=?',
+                                            (task['id'],)).fetchone()[0],0)
+                with self.assertRaises(ConflictError):
+                    regenerate_task_source(db,task['id'],1,'messages',task['revision'])
+
     def test_inbox_create_route_uses_selected_scope(self):
         with tempfile.TemporaryDirectory() as directory:
             path = str(Path(directory) / 'api.sqlite3')
