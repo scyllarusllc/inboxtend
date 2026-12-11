@@ -19,13 +19,17 @@
 </head>
 <body id="top">
   <a class="skip-link" href="#main">Skip to main content</a>
-  <header class="site-header">
+  <header class="site-header" id="app-navigation">
     <div class="header-inner">
-      <a class="brand" href="/user/inbox" aria-label="Inbox Tend: open my inbox"><span class="brand-mark" aria-hidden="true"><i class="fa-solid fa-inbox"></i></span><span class="text-lg tracking-tight">Inbox <strong>Tend</strong></span></a>
-      <nav class="primary-nav" aria-label="Main navigation"><a href="/user/inbox" class="nav-link"><i class="fa-solid fa-inbox fa-fw" aria-hidden="true"></i><span>Inbox</span></a><a href="/user/tasks" aria-current="page" class="nav-link"><i class="fa-solid fa-list-check fa-fw" aria-hidden="true"></i><span>Tasks</span></a><a href="/user/settings" class="nav-link"><i class="fa-solid fa-gear fa-fw" aria-hidden="true"></i><span>Settings</span></a><button id="logout" type="button"><i class="fa-solid fa-right-from-bracket fa-fw" aria-hidden="true"></i><span>Sign out</span></button></nav>
-      <span class="environment-badge hidden xl:inline-flex"><span class="status-dot" aria-hidden="true"></span>Preview workspace</span>
+      <div class="navigation-top">
+        <button id="nav-toggle" class="nav-toggle" type="button" aria-controls="primary-nav" aria-expanded="true" aria-label="Collapse navigation"><i class="fa-solid fa-bars" aria-hidden="true"></i></button>
+        <a class="brand" href="/user/inbox" aria-label="Inbox Tend: open my inbox"><span class="brand-mark" aria-hidden="true"><i class="fa-solid fa-inbox"></i></span><span class="brand-text">Inbox <strong>Tend</strong></span></a>
+      </div>
+      <nav id="primary-nav" class="primary-nav" aria-label="Main navigation"><a href="/user/dashboard" class="nav-link"><i class="fa-solid fa-chart-column fa-fw" aria-hidden="true"></i><span>Dashboard</span></a><a href="/user/inbox" class="nav-link"><i class="fa-solid fa-inbox fa-fw" aria-hidden="true"></i><span>Inbox</span></a><a href="/user/important" class="nav-link"><i class="fa-solid fa-star fa-fw" aria-hidden="true"></i><span>Important</span></a><a href="/user/archived" class="nav-link"><i class="fa-solid fa-box-archive fa-fw" aria-hidden="true"></i><span>Archived</span></a><a href="/user/tasks" aria-current="page" class="nav-link"><i class="fa-solid fa-list-check fa-fw" aria-hidden="true"></i><span>Tasks</span></a><a href="/user/settings" class="nav-link"><i class="fa-solid fa-gear fa-fw" aria-hidden="true"></i><span>Settings</span></a><button id="logout" type="button"><i class="fa-solid fa-right-from-bracket fa-fw" aria-hidden="true"></i><span>Sign out</span></button></nav>
+      <span class="environment-badge"><span class="status-dot" aria-hidden="true"></span>Preview workspace</span>
     </div>
   </header>
+  <button id="nav-backdrop" class="nav-backdrop" type="button" aria-label="Close navigation" hidden></button>
   <main id="main" class="page-shell">
     <h1 id="page-title" class="sr-only">Tasks</h1>
     <div id="notice" class="notice-banner app-toast" role="status" aria-live="polite"></div>
@@ -36,6 +40,7 @@
 
     <section id="task-workspace" class="workspace-section" aria-label="Tasks">
       <div class="panel task-panel">
+        <div class="folder-tabs task-modes" role="group" aria-label="Group tasks by"><button type="button" data-mode="deadline" aria-pressed="true" title="Overdue, due soon, later, completed">Deadline</button><button type="button" data-mode="people" aria-pressed="false" title="One group per person the task came from">People</button><button type="button" data-mode="threads" aria-pressed="false" title="One group per email conversation">Conversations</button><button type="button" data-mode="messages" aria-pressed="false" title="One group per email">Messages</button></div>
         <div class="task-tools">
           <label class="min-w-64">
             <span class="sr-only">Search tasks</span>

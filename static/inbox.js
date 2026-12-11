@@ -174,18 +174,37 @@ function showCounts(counts) {
 }
 const pendingRead = new Map();
 const readVersion = new Map();
+const heldReadGroups = new Map();
+const heldReadMessages = new Map();
+const clearHeldReadGroups = () => { heldReadGroups.clear(); heldReadMessages.clear(); };
 function updateReadLocally(id, unread) {
   const previous = readState.get(id);
   readState.set(id, unread);
   for (const m of messages) if (m.id === id) m.unread = unread;
   for (const g of groups) g.unread_count = g.messages.filter(m => m.unread).length;
+  if (onlyUnread) for (const g of groups) {
+    if (g.messages.some(m => m.id === id)) {
+      if (g.unread_count) heldReadGroups.delete(g.id);
+      else heldReadGroups.set(g.id, g);
+    }
+  }
+  if (onlyUnread && !groups.length) {
+    const message = messages.find(m => m.id === id);
+    if (unread) heldReadMessages.delete(id);
+    else if (message) heldReadMessages.set(id, message);
+  }
   if (previous !== undefined && previous !== unread && lastData?.unread_in_view != null) {
     lastData.unread_in_view = Math.max(0, lastData.unread_in_view + (unread ? 1 : -1));
     showMarkAll(lastData);
   }
   if (previous !== undefined && previous !== unread && shownCounts) showCounts({...shownCounts, unread: Math.max(0, shownCounts.unread + (unread ? 1 : -1))});
   paintRead();
-  if (view !== 'people' || !groups.length) { renderList(groups.length ? {groups} : {messages}); return; }
+  if (!groups.length) {
+    const row = [...list.querySelectorAll('button.message')].find(button => button.dataset.id === id);
+    row?.classList.toggle('unread', unread);
+    row?.classList.toggle('read-dimmed', onlyUnread && !unread);
+    return;
+  }
   const group = groups.find(g => g.messages.some(m => m.id === id));
   if (!group) return;
   const row = [...list.querySelectorAll('.row-wrap')].find(w => w.querySelector('.message')?.dataset.id === group.id);
@@ -207,49 +226,17 @@ function updateReadLocally(id, unread) {
   if (onlyUnread && !group.unread_count && currentGroup?.id !== group.id && !pendingRead.has(id)) retireRow(row, group.id);
 }
 const retiringRows = new WeakSet();
-let retiringCount = 0, queuedListData = null, retiringContext = '';
-const listContext = () => [folder, view, accountFilter, searchText, onlyUnread, onlyAttachments].join('|');
 function retireRow(row, groupId) {
   if (retiringRows.has(row)) return;
   retiringRows.add(row);
-  retiringCount++;
-  retiringContext = listContext();
-  const finish = () => {
-    retiringRows.delete(row);
-    retiringCount--;
-    if (!retiringCount && queuedListData) {
-      const data = queuedListData;
-      queuedListData = null;
-      if (retiringContext === listContext()) renderList(data);
-    }
-  };
   const eligible = () => {
     const group = groups.find(g => g.id === groupId);
     return row.isConnected && group && !group.unread_count && currentGroup?.id !== groupId && view === 'people' && onlyUnread;
   };
-  const attempt = () => {
-    if (!eligible()) { finish(); return; }
-    // Keep the clicked row under the pointer until the pointer moves away from it.
-    if (row.matches(':hover')) {
-      row.addEventListener('pointerleave', () => setTimeout(attempt, 150), {once: true});
-      return;
-    }
-    row.classList.add('read-leaving');
-    setTimeout(() => {
-      if (!eligible()) { row.classList.remove('read-leaving'); finish(); return; }
-      row.classList.remove('read-leaving');
-      row.classList.add('read-collapsing');
-      setTimeout(() => {
-        if (eligible()) {
-          row.remove();
-          groups = groups.filter(g => g.id !== groupId);
-          messages = groups.flatMap(g => g.messages);
-        } else row.classList.remove('read-collapsing');
-        finish();
-      }, 320);
-    }, 400);
-  };
-  setTimeout(attempt, userSettings.unread_dismiss_delay_ms ?? 1000);
+  setTimeout(() => {
+    if (eligible()) row.classList.add('read-dimmed');
+    retiringRows.delete(row);
+  }, userSettings.unread_dismiss_delay_ms ?? 1000);
 }
 function settleReadUi(id) {
   if (view !== 'people' || !onlyUnread) return;
@@ -336,10 +323,21 @@ async function selectMessage(id) {
   }
   const body = mailBodyView(full);
   const person = personCard(full.person, full);
+  const archiveAction = full.direction !== 'sent' && full.sender_address
+    ? archiveSenderButton(full, () => reloadList()) : null;
   const about = topicButtons(full.topics, code => { searchBox.value = 'topic:' + code; searchText = searchBox.value; reloadList(); window.scrollTo({top: 0, behavior: 'smooth'}); });
   if (full.important) { const banner = el('div', undefined, 'important-banner'); banner.append(icon('star'), document.createTextNode('Important')); banner.firstChild.classList.add('star-important'); head.unshift(banner); }
   let sendersBox = null;
-  if (person) { sendersBox = el('details', undefined, 'sender-details'); sendersBox.append(el('summary', 'About this sender'), person); }
+  if (person || archiveAction) {
+    sendersBox = el('details', undefined, 'sender-details');
+    sendersBox.append(el('summary', 'About this sender'));
+    if (person) sendersBox.append(person);
+    if (archiveAction) {
+      const actions = el('div', undefined, 'sender-actions');
+      actions.append(archiveAction, el('p', 'Archives this sender’s current and future mail locally.', 'meta'));
+      sendersBox.append(actions);
+    }
+  }
   detail.replaceChildren(...head, ...(about ? [about] : []), ...(sendersBox ? [sendersBox] : []), body);
   const attachments = renderAttachments(full);
   if (currentGroup && currentGroup.kind === 'person' && currentGroup.messages.length > 1) {
@@ -399,7 +397,7 @@ async function selectMessage(id) {
   const bar = el('div', undefined, 'action-bar');
   if (full.direction !== 'sent') bar.append(reply);
   bar.append(propose);
-  if (full.direction !== 'sent' && full.sender_address) bar.append(archiveSenderButton(full, () => reloadList()), ...importantButtons(full, () => reloadList()));
+  if (full.direction !== 'sent' && full.sender_address) bar.append(...importantButtons(full, () => reloadList()));
   const manual = iconButton('plus', 'Create task manually');
   manual.addEventListener('click', async () => {
     manual.disabled = true;
@@ -582,6 +580,7 @@ window.inboxSearch = (query, wantFolder = 'inbox') => {
 let searchTimer = null;
 async function reloadList() {
   const mine = ++listRun;
+  clearHeldReadGroups();
   listLimit = PAGE;
   try {
     const data = await request(listUrl());
@@ -621,6 +620,7 @@ function showViewState() {
 }
 function chooseView(next) {
   if (view === next) return;
+  clearHeldReadGroups();
   view = next; currentGroup = null; selectedId = null; listLimit = PAGE;
   showViewState();
   detail.replaceChildren('Choose a message to see its details.'); draft.replaceChildren(); relatedMessages.replaceChildren(); clearTranslation(); clearWebsiteLink();
@@ -633,6 +633,7 @@ const folderInbox = document.getElementById('folder-inbox');
 const folderSent = document.getElementById('folder-sent');
 function chooseFolder(next) {
   if (folder === next) return;
+  clearHeldReadGroups();
   folder = next;
   folderInbox.setAttribute('aria-pressed', String(next === 'inbox'));
   folderSent.setAttribute('aria-pressed', String(next === 'sent'));
@@ -790,14 +791,29 @@ function findFresh(all) {
   return new Set(recent.keys());
 }
 function renderList(data) {
-  if (retiringCount && retiringContext === listContext()) { queuedListData = data; return; }
-  queuedListData = null;
   const previous = selectedId;
-  list.replaceChildren();
+  const scrollPanel = list.closest('.inbox-panel');
+  const oldScrollTop = scrollPanel?.scrollTop || 0;
+  const focusedId = list.contains(document.activeElement) ? document.activeElement.closest('button.message')?.dataset.id : null;
+  const panelTop = scrollPanel?.getBoundingClientRect().top || 0;
+  const anchor = [...list.querySelectorAll('button.message')].find(row => row.getBoundingClientRect().bottom > panelTop + 4);
+  const anchorId = anchor?.dataset.id;
+  const anchorTop = anchor?.getBoundingClientRect().top;
+  const content = document.createDocumentFragment();
   groups = data.groups || [];
+  if (data.groups && onlyUnread) {
+    const visible = new Set(groups.map(g => g.id));
+    for (const [id, group] of heldReadGroups) if (!visible.has(id)) groups.push(group);
+    groups.sort((a, b) => b.last.internal_date - a.last.internal_date);
+  }
   if (data.groups && view === 'people' && onlyUnread && currentGroup && selectedId && !groups.some(g => g.id === currentGroup.id))
     groups = [...groups, currentGroup].sort((a, b) => b.last.internal_date - a.last.internal_date);
   messages = data.groups ? groups.flatMap(g => g.messages) : data.messages;
+  if (!data.groups && onlyUnread) {
+    const visible = new Set(messages.map(m => m.id));
+    for (const [id, message] of heldReadMessages) if (!visible.has(id)) messages.push(message);
+    messages.sort((a, b) => b.internal_date - a.internal_date);
+  }
   for (const m of messages) {
     if (pendingRead.has(m.id)) m.unread = pendingRead.get(m.id);
     readState.set(m.id, m.unread);
@@ -836,7 +852,7 @@ function renderList(data) {
       const heading = el('h4', undefined, 'date-heading');
       heading.dataset.age = age;
       heading.append(el('span', AGE_LABEL[age]), el('span', String(perAge[age])));
-      list.append(heading);
+      content.append(heading);
       blockAge = age;
     }
     button.dataset.age = age;
@@ -844,13 +860,14 @@ function renderList(data) {
   if (!data.groups) {
     for (const m of shown) {
       const button = rowButton(m.id, m.id === selectedId, m.unread);
+      if (onlyUnread && heldReadMessages.has(m.id) && !m.unread) button.classList.add('read-dimmed');
       if (m.important) button.classList.add('important');
       if (fresh.has(m.id)) button.classList.add('fresh');
       openBlock(ageOfItem(m), button);
       fillRow(button, {item: m, who: folder === 'sent' ? 'To ' + senderName(m.to || 'unknown') : senderName(m.from || 'Unknown sender'), subject: m.subject,
         snippet: m.snippet, ms: m.internal_date, fallbackDate: m.date, topics: m.topics, attachments: m.attachment_count});
       button.addEventListener('click', () => { currentGroup = null; selectMessage(m.id); });
-      list.append(button);
+      content.append(button);
     }
   } else {
     for (const g of shown) {
@@ -881,6 +898,7 @@ function renderList(data) {
         }
       });
       const wrap = el('div', undefined, 'row-wrap');
+      if (onlyUnread && heldReadGroups.has(g.id) && !g.unread_count && currentGroup?.id !== g.id) wrap.classList.add('read-dimmed');
       wrap.append(button);
       const unreadIds = g.messages.filter(m => m.unread).map(m => m.id);
       if (folder === 'inbox' && unreadIds.length) {   // The tick marks only this row's unread messages as read.
@@ -892,19 +910,31 @@ function renderList(data) {
         mark.addEventListener('click', () => markGroupRead(unreadIds, mark));
         wrap.append(mark);
       }
-      list.append(wrap);
+      content.append(wrap);
     }
   }
   if (items.length > shown.length) {
     const more = el('button', 'Show ' + Math.min(PAGE, items.length - shown.length) + ' more (' + (items.length - shown.length).toLocaleString() + ' left)', 'more-button');
     more.type = 'button';
     more.addEventListener('click', () => { listLimit += PAGE; renderList(lastData); });
-    list.append(more);
+    content.append(more);
+  }
+  list.replaceChildren(content);
+  if (scrollPanel) {
+    scrollPanel.scrollTop = oldScrollTop;
+    if (anchorId && anchorTop !== undefined) {
+      const next = [...list.querySelectorAll('button.message')].find(row => row.dataset.id === anchorId);
+      if (next) scrollPanel.scrollTop += next.getBoundingClientRect().top - anchorTop;
+    }
+  }
+  if (focusedId) {
+    const next = [...list.querySelectorAll('button.message')].find(row => row.dataset.id === focusedId);
+    next?.focus({preventScroll: true});
   }
 }
 // The page normally shows the local SQLite copy. A sync runs on the server in the background
 // (full messages and attachments take a while); this polls its progress and refreshes the list.
-async function refreshGmail(startSync = false) {
+async function refreshGmail(startSync = false, afterFirstList = null) {
   const run = ++refreshRun;  // A newer refresh supersedes this one, so rows are never appended twice.
   let websitesWereRunning = false;
   if (startSync) {
@@ -913,11 +943,23 @@ async function refreshGmail(startSync = false) {
     catch (error) { gmailRefresh.disabled = false; throw error; }
   }
   let lastSignature = null;
+  // The saved mail list is local. Show it while the account-status request checks remote counts.
+  const firstListRun = ++listRun;
+  let firstListLoaded = false;
+  const firstList = request(listUrl()).then(data => {
+    if (run !== refreshRun || firstListRun !== listRun) return;
+    renderList(data);
+    firstListLoaded = true;
+    afterFirstList?.();
+  }).catch(error => {
+    if (run === refreshRun) document.getElementById('search-info').textContent = error.message;
+  });
   for (;;) {
     const state = await request('/api/connectors/gmail/status');
     if (run !== refreshRun) return;
     gmailRefresh.hidden = !state.connected || !state.configured;
     if (!state.connected) {
+      refreshRun++;  // Ignore a local-list response that arrives after disconnection was confirmed.
       const link = el('a', 'Settings → Gmail'); link.href = '/user/settings';
       if (state.configured) gmailStatus.replaceChildren('Gmail is not connected. Connect it in ', link, ' to see your mail.');
       else gmailStatus.replaceChildren('Gmail is not configured on this server (see docs/gmail-web.md). Details in ', link, '.');
@@ -964,8 +1006,12 @@ async function refreshGmail(startSync = false) {
     const busy = sync.running || guess.running || labels.running || sites.running;
     gmailRefresh.disabled = sync.running;
     // While a sync runs, fetch the list again only when its progress moved: a big mailbox is a big response.
-    const signature = busy ? [sync.done, sync.failed, sync.total, guess.done, labels.done, sites.done].join(':') : null;
-    if (!busy || signature !== lastSignature || !lastData) {
+    const signature = busy ? [sync.done, sync.failed, sync.total].join(':') : null;
+    if (lastSignature === null) {
+      await firstList;
+      lastSignature = signature;
+    }
+    if (!firstListLoaded || (lastSignature !== null && signature !== lastSignature)) {
       const mine = ++listRun;
       const data = await request(listUrl());
       if (run !== refreshRun) return;
@@ -1002,6 +1048,7 @@ function showAccountFilter() {
   document.getElementById('account-filter-label').hidden = accounts.length < 2;
 }
 accountSelect.addEventListener('change', () => {
+  clearHeldReadGroups();
   accountFilter = accountSelect.value;
   if (accountFilter) sessionStorage.setItem('inboxtend-account', accountFilter); else sessionStorage.removeItem('inboxtend-account');
   listLimit = PAGE; selectedId = null; currentGroup = null;
@@ -1009,6 +1056,7 @@ accountSelect.addEventListener('change', () => {
   refreshGmail().catch(error => { gmailStatus.textContent = error.message; });
 });
 gmailRefresh.addEventListener('click', async () => {
+  clearHeldReadGroups();
   try { await refreshGmail(true); } catch (error) { gmailStatus.textContent = error.message; }
 });
 
@@ -1027,9 +1075,10 @@ async function init() {
     searchBox.value = wantedQuery; searchText = wantedQuery; showViewState();
     if (!params.get('message')) history.replaceState(null, '', location.pathname);
   }
-  try { await refreshGmail(); } catch (error) { gmailStatus.textContent = error.message; list.textContent = ''; }
   const wanted = new URLSearchParams(location.search).get('message');   // "Open the email" on a task
-  if (wanted) { history.replaceState(null, '', location.pathname); currentGroup = null; selectMessage(wanted); }
+  if (wanted) history.replaceState(null, '', location.pathname);
+  refreshGmail(false, wanted ? () => { currentGroup = null; selectMessage(wanted); } : null)
+    .catch(error => { gmailStatus.textContent = error.message; if (!lastData) list.textContent = ''; });
   // The server syncs on a timer. While this page is open and visible, look once a minute and redraw only if mail was synced.
   let seen = null;
   setInterval(async () => {

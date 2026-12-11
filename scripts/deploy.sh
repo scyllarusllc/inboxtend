@@ -2,7 +2,7 @@
 # The live service now runs straight from this checkout (/root/github/inboxtend), so "deploy" is: check that the code
 # compiles, save the database, restart the service and wait until it answers. The code itself is rolled back with git.
 #   scripts/deploy.sh            restart on the current checkout
-#   scripts/deploy.sh --dry-run  only check that the code compiles
+#   scripts/deploy.sh --dry-run  check code and rebuild CSS without restarting
 set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,7 +15,7 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 [ "$(id -u)" = 0 ] || { echo "Run as root (it restarts $UNIT)." >&2; exit 1; }
 [ -x "$PY" ] || { echo "No Python at $PY." >&2; exit 1; }
 
-echo "== 1/4 Checking the code compiles"
+echo "== 1/5 Checking the code compiles"
 "$PY" - "$SRC" <<'PYEOF'
 import sys, pathlib
 bad = 0
@@ -25,9 +25,16 @@ for p in pathlib.Path(sys.argv[1]).rglob('*.py'):
     except SyntaxError as e: print('  syntax error:', p, e); bad += 1
 sys.exit(1 if bad else 0)
 PYEOF
+echo "== 2/5 Rebuilding and checking CSS"
+command -v npm >/dev/null || { echo "npm is required to build the stylesheet." >&2; exit 1; }
+command -v node >/dev/null || { echo "node is required to check the stylesheet." >&2; exit 1; }
+if [ ! -x "$SRC/node_modules/.bin/tailwindcss" ]; then
+  (cd "$SRC" && npm ci)
+fi
+(cd "$SRC" && npm run build:css && node scripts/check_css.mjs)
 [ "${1:-}" = "--dry-run" ] && { echo "Dry run: nothing restarted."; exit 0; }
 
-echo "== 2/4 Saving the database to $SRC/.data/backups (keeping the newest one)"
+echo "== 3/5 Saving the database to $SRC/.data/backups (keeping the newest one)"
 mkdir -p "$SRC/.data/backups"
 ls -1t "$SRC"/.data/backups/tasks-pre-deploy-*.sqlite3 2>/dev/null | tail -n +2 | xargs -r rm -f || true
 if [ -f "$DB" ]; then
@@ -44,11 +51,11 @@ PYEOF
   trap - ERR
 fi
 
-echo "== 3/4 Restarting $UNIT"
+echo "== 4/5 Restarting $UNIT"
 systemctl daemon-reload
 systemctl restart "$UNIT"
 
-echo "== 4/4 Waiting for it to answer"
+echo "== 5/5 Waiting for it to answer"
 healthy() { curl -fsS --max-time 3 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; }
 for _ in $(seq 1 30); do systemctl is-active --quiet "$UNIT" && healthy && { echo "Deployed $STAMP: $UNIT is healthy on port $PORT."; exit 0; }; sleep 1; done
 echo "$UNIT did not come up healthy. Last log lines:" >&2

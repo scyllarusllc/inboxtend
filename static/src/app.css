@@ -19,30 +19,17 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
 }
 
-/* Unread People rows remain in place for the chosen delay, then fade and close their grid track. */
+/* Read People rows stay in place while the Unread filter is open. */
 #messages .row-wrap { display: grid; grid-template-rows: 1fr; }
 #messages .row-wrap > .message { min-height: 0; }
-#messages .row-wrap.read-leaving { animation: inbox-row-fade 400ms linear forwards; pointer-events: none; }
-#messages .row-wrap.read-collapsing {
-  grid-template-rows: 0fr;
-  margin-bottom: -.5rem;
-  opacity: 0;
-  overflow: hidden;
-  pointer-events: none;
-  transition: grid-template-rows 300ms ease, margin-bottom 300ms ease;
-}
-#messages .row-wrap.read-collapsing > .message { min-height: 0; overflow: hidden; padding-block: 0; border-width: 0; }
+#messages .row-wrap.read-dimmed { opacity: .55; transition: opacity 180ms ease-out; }
+#messages .row-wrap.read-dimmed:hover, #messages .row-wrap.read-dimmed:focus-within { opacity: 1; }
+#messages > .message.read-dimmed { opacity: .55; transition: opacity 180ms ease-out; }
+#messages > .message.read-dimmed:hover, #messages > .message.read-dimmed:focus-visible { opacity: 1; }
 .mail-direction { display: inline-flex; align-items: center; flex: none; color: #4f46e5; }
-@keyframes inbox-row-fade {
-  0% { opacity: 1; }
-  25% { opacity: .75; }
-  50% { opacity: .5; }
-  75% { opacity: .25; }
-  100% { opacity: 0; }
-}
 @media (prefers-reduced-motion: reduce) {
-  #messages .row-wrap.read-leaving { animation: none; opacity: 0; }
-  #messages .row-wrap.read-collapsing { transition: none; }
+  #messages .row-wrap.read-dimmed { transition: none; }
+  #messages > .message.read-dimmed { transition: none; }
 }
 
 /* ------------------------------------------------------------------ base */
@@ -98,6 +85,43 @@
   .nav-link[aria-current="page"] i { @apply text-indigo-500; }
   .site-footer { @apply flex flex-wrap justify-between gap-2 border-t border-slate-200 bg-white px-4 py-4 text-xs text-slate-500 sm:px-6 lg:px-8; }
   .page-shell { @apply w-full px-4 py-8 sm:px-6 lg:px-8; }
+  .navigation-top { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+  .nav-toggle { display: none; flex: none; width: 2.5rem; height: 2.5rem; align-items: center; justify-content: center; border: 0; border-radius: .75rem; background: transparent; color: #475569; box-shadow: none; }
+  .nav-toggle:hover, .nav-toggle:focus-visible { background: #eef2ff; color: #3730a3; }
+  .nav-backdrop[hidden] { display: none; }
+  @media (min-width: 768px) {
+    body:has(#logout) { --app-sidebar-width: 15rem; padding-left: var(--app-sidebar-width); }
+    body.nav-collapsed:has(#logout) { --app-sidebar-width: 4.75rem; }
+    body:has(#logout) .site-header { position: fixed; inset: 0 auto 0 0; width: var(--app-sidebar-width); border-right: 1px solid #e2e8f0; border-bottom: 0; transition: width 180ms ease; }
+    body:has(#logout) .header-inner { height: 100%; min-height: 0; padding: 1rem .75rem; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 1.25rem; }
+    body:has(#logout) .navigation-top { justify-content: space-between; flex-direction: row-reverse; }
+    body:has(#logout) .nav-toggle { display: inline-flex; }
+    body:has(#logout) .primary-nav { width: 100%; margin: 0; order: 0; flex: 1; flex-direction: column; align-items: stretch; overflow: visible; }
+    body:has(#logout) .primary-nav .nav-link, body:has(#logout) .primary-nav button { width: 100%; min-height: 2.75rem; justify-content: flex-start; }
+    body:has(#logout) .environment-badge { margin-top: auto; }
+    body.nav-collapsed:has(#logout) .navigation-top { justify-content: center; flex-direction: column; }
+    body.nav-collapsed:has(#logout) .brand-text, body.nav-collapsed:has(#logout) .primary-nav span, body.nav-collapsed:has(#logout) .environment-badge { display: none; }
+    body.nav-collapsed:has(#logout) .primary-nav .nav-link, body.nav-collapsed:has(#logout) .primary-nav button { justify-content: center; padding-inline: .5rem; }
+    body.nav-collapsed:has(#logout) .primary-nav i { font-size: 1.1rem; }
+    body:has(#logout) .site-footer { margin-left: 0; }
+  }
+  @media (max-width: 767px) {
+    body:has(#logout) .header-inner { min-height: 4rem; flex-wrap: nowrap; }
+    body:has(#logout) .nav-toggle { display: inline-flex; }
+    body:has(#logout) .primary-nav { position: fixed; top: 4rem; left: 0; bottom: 0; z-index: 42; width: min(19rem, 85vw); margin: 0; padding: 1rem; flex-direction: column; align-items: stretch; overflow-y: auto; background: white; box-shadow: 12px 0 30px rgb(15 23 42 / .15); transform: translateX(-110%); transition: transform 180ms ease; }
+    body.nav-open:has(#logout) .site-header { z-index: 45; }
+    body.nav-open:has(#logout) .primary-nav { transform: translateX(0); }
+    body.nav-open:has(#logout) { overflow: hidden; }
+    body.nav-open:has(#logout) .nav-backdrop:not([hidden]) { display: block; position: fixed; inset: 4rem 0 0 0; z-index: 41; width: 100%; border: 0; border-radius: 0; background: rgb(15 23 42 / .35); box-shadow: none; }
+    body:has(#logout) .environment-badge { display: none; }
+  }
+  @media (min-width: 1024px) {
+    body:has(#logout) .inbox-app { height: calc(100svh - var(--footer-h)); }
+    body:has(#logout) .site-footer { left: var(--app-sidebar-width); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    body:has(#logout) .site-header, body:has(#logout) .primary-nav { transition: none; }
+  }
 
   /* Page and section headings */
   .page-intro { @apply mb-8 flex flex-wrap items-end justify-between gap-6; }
@@ -620,6 +644,8 @@
   .mail-to summary, .sender-details summary, .ai-details summary { @apply cursor-pointer select-none text-xs text-slate-500 hover:text-slate-800; }
   .sender-details { @apply my-1; }
   .sender-details .person-card { @apply my-2; }
+  .sender-actions { @apply my-2 flex flex-wrap items-center gap-2; }
+  .sender-actions .meta { @apply m-0; }
   .ai-details { @apply mt-5 border-t border-slate-200 pt-2; }
   .ai-details > .ai-actions { @apply mt-2; }
   .ai-details .ai-actions > h4 { @apply sr-only; }
