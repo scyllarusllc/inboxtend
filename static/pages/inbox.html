@@ -6,7 +6,10 @@
     <section id="inbox-workspace" class="workspace-section" aria-labelledby="inbox-heading">
       <h2 id="inbox-heading" class="sr-only">Gmail</h2>
       <div class="sync-bar">
-        <p id="gmail-status" role="status" class="sync-status">Checking Gmail connection…</p>
+        <div class="sync-status-group">
+          <p id="gmail-status" role="status" class="sync-status">Checking Gmail connection…</p>
+          <p id="gmail-sync-progress" role="status" class="sync-progress" hidden></p>
+        </div>
         <p id="gmail-counts" class="sr-only" role="status"></p>
         <button id="gmail-refresh" type="button" class="icon-only" title="Refresh inbox" aria-label="Refresh inbox" hidden><i class="fa-solid fa-rotate" aria-hidden="true"></i><span class="sr-only">Refresh inbox</span></button>
       </div>

@@ -223,7 +223,9 @@
      its translation (one scroll area). Narrower than that, everything is one column. */
   .inbox-app { @apply py-3; }
   .sync-bar { @apply mb-2 flex items-center gap-2 text-xs text-slate-500; }
-  .sync-status { @apply m-0 min-w-0 flex-1 truncate; }
+  .sync-status-group { @apply min-w-0 flex-1; }
+  .sync-status { @apply m-0 text-xs leading-5; overflow-wrap: anywhere; }
+  .sync-progress { @apply m-0 text-xs font-semibold leading-5 text-indigo-700; }
   .sync-bar button.icon-only { @apply inline-flex size-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 text-slate-600 shadow-none hover:bg-slate-200; }
   .workspace-grid { @apply grid overflow-hidden rounded-xl border border-slate-200 bg-white lg:grid-cols-[clamp(260px,22vw,320px)_minmax(0,1fr)]; }
   .workspace-grid > * { @apply min-w-0; }

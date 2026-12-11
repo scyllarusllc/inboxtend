@@ -645,6 +645,7 @@ function chooseFolder(next) {
 folderInbox.addEventListener('click', () => chooseFolder('inbox'));
 folderSent.addEventListener('click', () => chooseFolder('sent'));
 const gmailStatus = document.getElementById('gmail-status');
+const gmailSyncProgress = document.getElementById('gmail-sync-progress');
 const gmailRefresh = document.getElementById('gmail-refresh');
 let refreshRun = 0;
 function syncLabel(state) {
@@ -1022,7 +1023,6 @@ async function refreshGmail(startSync = false, afterFirstList = null) {
     showTotals(shown);
     gmailWriteAccess = state.write_access;
     gmailStatus.textContent = (accounts.length > 1 ? accounts.length + ' Gmail accounts connected. ' : 'Gmail connected. ') + (scoped ? accountName(scoped) + ': ' : '') + shown.stored + ' message(s) saved locally (inbox and sent).' + syncLabel(shown) +
-      (sync.running ? ' Syncing… ' + sync.done + ' of ' + sync.total + ' new message(s).' + (sync.rate_limited_s > 0 ? ' Gmail is limiting requests, so the download is paused for about ' + sync.rate_limited_s + ' s and then continues.' : '') : '') +
       (!sync.running && sync.error ? ' ' + sync.error : '') +
       (guess.running ? ' Guessing countries… ' + guess.done + ' of ' + guess.total + ' senders.' : '') +
       (!guess.running && guess.error ? ' Sender details: ' + guess.error : '') +
@@ -1030,6 +1030,8 @@ async function refreshGmail(startSync = false, afterFirstList = null) {
       (!labels.running && labels.error ? ' Topic icons: ' + labels.error : '') +
       (sites.running ? ' Finding likely websites… ' + sites.done + ' of ' + sites.total + ' messages.' : '') +
       (!sites.running && sites.error ? ' Website guesses: ' + sites.error : '');
+    gmailSyncProgress.hidden = !sync.running;
+    gmailSyncProgress.textContent = sync.running ? 'Syncing… ' + sync.done + ' of ' + sync.total + ' new message(s).' + (sync.rate_limited_s > 0 ? ' Gmail is limiting requests, so the download is paused for about ' + sync.rate_limited_s + ' s and then continues.' : '') : '';
     if (!busy) { if (window.refreshStats) window.refreshStats(); return; }
     await new Promise(resolve => setTimeout(resolve, 2000));
     if (run !== refreshRun) return;
