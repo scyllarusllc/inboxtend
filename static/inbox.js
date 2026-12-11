@@ -960,6 +960,7 @@ async function refreshGmail(startSync = false, afterFirstList = null) {
     if (run !== refreshRun) return;
     gmailRefresh.hidden = !state.connected || !state.configured;
     if (!state.connected) {
+      gmailSyncProgress.hidden = true;
       refreshRun++;  // Ignore a local-list response that arrives after disconnection was confirmed.
       const link = el('a', 'Settings → Gmail'); link.href = '/user/settings';
       if (state.configured) gmailStatus.replaceChildren('Gmail is not connected. Connect it in ', link, ' to see your mail.');

@@ -306,6 +306,7 @@ class Handler:
                 return self._redirect('/login')
             raise RequestError(401,'Sign in required')
         if write and path == '/api/activity':
+            self._write_ok(session)
             gmail_web.note_activity(session['id'])
             return self._json(200,{'ok':True})
         if not write and path == '/api/connectors/gmail/callback':
