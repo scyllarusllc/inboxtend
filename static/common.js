@@ -446,6 +446,45 @@ function formatWhen(ms, fallback = '') {
 }
 document.addEventListener('DOMContentLoaded', () => {
   const logout = document.getElementById('logout');
+  const navToggle = document.getElementById('nav-toggle');
+  const navBackdrop = document.getElementById('nav-backdrop');
+  const nav = document.getElementById('primary-nav');
+  if (logout && navToggle && navBackdrop && nav) {
+    const smallScreen = window.matchMedia('(max-width: 767px)');
+    let collapsed = false;
+    try { collapsed = localStorage.getItem('inboxtend-nav-collapsed') === 'true'; } catch (_) { /* Storage is optional. */ }
+    let open = false;
+    for (const item of nav.querySelectorAll('a, button')) {
+      const label = item.textContent.trim();
+      if (label) { item.setAttribute('aria-label', label); item.title = label; }
+    }
+    const paint = () => {
+      const mobile = smallScreen.matches;
+      document.body.classList.toggle('nav-collapsed', !mobile && collapsed);
+      document.body.classList.toggle('nav-open', mobile && open);
+      nav.inert = mobile && !open;
+      navBackdrop.hidden = !mobile || !open;
+      navToggle.setAttribute('aria-expanded', String(mobile ? open : !collapsed));
+      navToggle.setAttribute('aria-label', mobile ? (open ? 'Close navigation' : 'Open navigation')
+        : (collapsed ? 'Expand navigation' : 'Collapse navigation'));
+      navToggle.title = navToggle.getAttribute('aria-label');
+      navToggle.querySelector('i').className = 'fa-solid ' + (mobile && open ? 'fa-xmark' : 'fa-bars');
+    };
+    navToggle.addEventListener('click', () => {
+      if (smallScreen.matches) open = !open;
+      else {
+        collapsed = !collapsed;
+        try { localStorage.setItem('inboxtend-nav-collapsed', String(collapsed)); } catch (_) { /* Keep the toggle usable. */ }
+      }
+      paint();
+      if (smallScreen.matches && open) nav.querySelector('a, button')?.focus();
+    });
+    navBackdrop.addEventListener('click', () => { open = false; paint(); navToggle.focus(); });
+    nav.addEventListener('click', event => { if (event.target.closest('a')) { open = false; paint(); } });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && open) { open = false; paint(); navToggle.focus(); } });
+    smallScreen.addEventListener('change', () => { open = false; paint(); });
+    paint();
+  }
   if (logout) logout.addEventListener('click', async () => {
     try { await sessionReady; await request('/api/auth/logout','POST',{}); location.assign('/login'); }
     catch (error) { notify('Sign out failed: ' + error.message, true); }
