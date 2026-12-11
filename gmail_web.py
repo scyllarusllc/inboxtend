@@ -826,6 +826,19 @@ def start_task_sync(db_path, config, user_id, task_id):
     return task_sync_progress(user_id,task_id)
 
 _AUTO_LAST = {}
+_LAST_ACTIVITY = {}
+IDLE_SYNC_SECONDS = 5 * 60
+
+def note_activity(user_id):
+    """Remember real page interaction; status polling must not keep sync postponed."""
+    import time
+    with _LOCK:
+        _LAST_ACTIVITY[user_id] = time.monotonic()
+
+def idle_for_sync(user_id):
+    import time
+    with _LOCK:
+        return time.monotonic() - _LAST_ACTIVITY.get(user_id, float('-inf')) >= IDLE_SYNC_SECONDS
 
 def _auto_loop(db_path,config):
     """Every 30 s: sync each connected user whose own "Fetch new mail every N minutes" setting has elapsed."""
@@ -838,7 +851,7 @@ def _auto_loop(db_path,config):
                 due = []
                 for user_id in [r[0] for r in db.execute('SELECT user_id FROM gmail_connections UNION SELECT user_id FROM imap_connections')]:
                     minutes = prefs.effective(db,user_id,config)['auto_sync_minutes']
-                    if minutes and time.time() - _AUTO_LAST.get(user_id,0) >= minutes*60: due.append(user_id)
+                    if minutes and time.time() - _AUTO_LAST.get(user_id,0) >= minutes*60 and idle_for_sync(user_id): due.append(user_id)
             for user_id in due:
                 _AUTO_LAST[user_id] = time.time()   # One attempt per interval, even when it fails (a revoked token must not be retried every tick).
                 start_sync(db_path,config,user_id)

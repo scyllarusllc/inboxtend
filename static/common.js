@@ -259,6 +259,18 @@ function notify(message,error=false) {
 
 // Resolves once the session (and CSRF token) is known; page scripts await it.
 const sessionReady = request('/api/session').then(session => { csrfToken = session.csrf_token; });
+// Tell the server about actual interaction so scheduled mail sync waits for five quiet minutes.
+let activitySentAt = 0;
+function notePageActivity() {
+  if (document.hidden || Date.now() - activitySentAt < 30000) return;
+  activitySentAt = Date.now();
+  sessionReady.then(() => request('/api/activity', 'POST', {})).catch(() => {});
+}
+for (const eventName of ['pointerdown', 'keydown', 'scroll']) {
+  document.addEventListener(eventName, notePageActivity, {passive: true});
+}
+document.addEventListener('visibilitychange', notePageActivity);
+sessionReady.then(notePageActivity).catch(() => {});
 let userSettings = {timezone: 'Pacific/Saipan', due_soon_hours: 48, default_priority: 'medium', inbox_view: 'people', mark_read_on_open: true, load_remote_images: false, gmail_write_read: false, ai_enabled: false, ai_provider: 'codex', translate_enabled: false, translate_language: 'zh', flags_enabled: false, topics_enabled: false};
 const AI_PROVIDERS = {codex: {name: 'Codex', vendor: 'OpenAI'}, claude: {name: 'Claude', vendor: 'Anthropic'}};
 function aiProvider() { return AI_PROVIDERS[userSettings.ai_provider] || AI_PROVIDERS.codex; }

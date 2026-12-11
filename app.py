@@ -305,6 +305,9 @@ class Handler:
             if not write and path.startswith('/user/'):
                 return self._redirect('/login')
             raise RequestError(401,'Sign in required')
+        if write and path == '/api/activity':
+            gmail_web.note_activity(session['id'])
+            return self._json(200,{'ok':True})
         if not write and path == '/api/connectors/gmail/callback':
             query = parse_qs(urlparse(self.path).query)
             if 'error' in query:
