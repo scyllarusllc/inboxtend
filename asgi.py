@@ -17,6 +17,7 @@ from time import perf_counter
 import traceback
 
 from fastapi import FastAPI, Request, HTTPException, Depends
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response, HTMLResponse
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
@@ -196,5 +197,10 @@ async def dispatch(request: Request, path: str):
                 return Response(b'{"error":"Invalid JSON request"}', status_code=400,
                                 media_type='application/json', headers={'Cache-Control': 'no-store'})
     handler = RequestAdapter(request, body)
-    handler._handle(request.method in ('POST', 'PATCH', 'DELETE'))
+    write = request.method in ('POST', 'PATCH', 'DELETE')
+    if request.method == 'POST' and path == 'api/translate':
+        # Local translation can run for seconds. Keep the event loop free for mail previews.
+        await run_in_threadpool(handler._handle, write)
+    else:
+        handler._handle(write)
     return handler.response or Response(status_code=500)
