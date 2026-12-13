@@ -6,7 +6,9 @@ ported to native FastAPI routers. This preserves sessions and CSRF behavior.
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import base64
 from io import BytesIO
+import html
 import os
 import re
 import secrets
@@ -27,6 +29,7 @@ from task_api import router as task_router
 from task_api import current_user
 from mail_design import preview_document
 from mail_content import looks_like_html
+import mail_image_cache
 from tasks import connection
 
 
@@ -91,9 +94,34 @@ def email_design(request: Request, message_id: str, remote_images: bool = False,
     if row is None or not (row['body_html'] or looks_like_html(row['body_text'])):
         raise HTTPException(404, 'HTML design unavailable')
     policy = "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:" + (' https:' if remote_images else '') + "; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
-    return HTMLResponse(preview_document(row['body_html'] or row['body_text'], remote_images), headers={
+    document = preview_document(row['body_html'] or row['body_text'], remote_images)
+    if remote_images:
+        urls = {mail_image_cache.digest(html.unescape(url)) for url in mail_image_cache.IMAGE_URL.findall(document)
+                if url.startswith('https://')}
+        if urls:
+            with connection(path) as db:
+                cached = {r['digest']:r['mime'] for r in db.execute(
+                    'SELECT digest,mime FROM mail_image_cache WHERE user_id=? AND size>0 AND digest IN (' + ','.join('?' for _ in urls) + ')',
+                    (user['id'],*urls))}
+            embedded = {}
+            embedded_bytes = 0
+            def local_image(match):
+                nonlocal embedded_bytes
+                url = match.group(2)
+                key = mail_image_cache.digest(html.unescape(url))
+                if key in cached and key not in embedded:
+                    file = mail_image_cache.CACHE_DIR / key
+                    if file.is_file() and file.stat().st_size + embedded_bytes <= 8 * 1024 * 1024:
+                        data = file.read_bytes()
+                        embedded_bytes += len(data)
+                        embedded[key] = 'data:' + cached[key] + ';base64,' + base64.b64encode(data).decode('ascii')
+                return match.group(1) + embedded.get(key,url) + match.group(3)
+            document = re.sub(r'(<img\b[^>]*\bsrc=")(https://[^"]+)(")', local_image, document, flags=re.I)
+    return HTMLResponse(document, headers={
         'Content-Security-Policy': policy, 'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer'})
+
+
 
 
 @app.get('/api/dev/version')
