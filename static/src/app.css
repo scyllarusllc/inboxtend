@@ -84,6 +84,8 @@
   .nav-link i, .primary-nav button i { @apply text-[0.95em] text-slate-400; }
   .nav-link[aria-current="page"] i { @apply text-indigo-500; }
   .site-footer { @apply flex flex-wrap justify-between gap-2 border-t border-slate-200 bg-white px-4 py-4 text-xs text-slate-500 sm:px-6 lg:px-8; }
+  body:has(.inbox-app) .footer-brand { display: none; }
+  #mail-footer-status:not([hidden]) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .page-shell { @apply w-full px-4 py-8 sm:px-6 lg:px-8; }
   .navigation-top { display: flex; align-items: center; gap: .75rem; min-width: 0; }
   .nav-toggle { display: none; flex: none; width: 2.5rem; height: 2.5rem; align-items: center; justify-content: center; border: 0; border-radius: .75rem; background: transparent; color: #475569; box-shadow: none; }
@@ -225,6 +227,7 @@
   .sync-bar { @apply mb-2 flex items-center gap-2 text-xs text-slate-500; }
   .sync-status-group { @apply min-w-0 flex-1; }
   .sync-status { @apply m-0 text-xs leading-5; overflow-wrap: anywhere; }
+  .sync-status:empty { display: none; }
   .sync-progress { @apply m-0 text-xs font-semibold leading-5 text-indigo-700; }
   .sync-bar button.icon-only { @apply inline-flex size-8 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 text-slate-600 shadow-none hover:bg-slate-200; }
   .workspace-grid { @apply grid overflow-hidden rounded-xl border border-slate-200 bg-white lg:grid-cols-[clamp(260px,22vw,320px)_minmax(0,1fr)]; }

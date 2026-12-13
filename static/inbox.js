@@ -645,6 +645,7 @@ function chooseFolder(next) {
 folderInbox.addEventListener('click', () => chooseFolder('inbox'));
 folderSent.addEventListener('click', () => chooseFolder('sent'));
 const gmailStatus = document.getElementById('gmail-status');
+const mailFooterStatus = document.getElementById('mail-footer-status');
 const gmailSyncProgress = document.getElementById('gmail-sync-progress');
 const gmailRefresh = document.getElementById('gmail-refresh');
 let refreshRun = 0;
@@ -961,6 +962,7 @@ async function refreshGmail(startSync = false, afterFirstList = null) {
     gmailRefresh.hidden = !state.connected || !state.configured;
     if (!state.connected) {
       gmailSyncProgress.hidden = true;
+      mailFooterStatus.hidden = true;
       refreshRun++;  // Ignore a local-list response that arrives after disconnection was confirmed.
       const link = el('a', 'Settings → Gmail'); link.href = '/user/settings';
       if (state.configured) gmailStatus.replaceChildren('Gmail is not connected. Connect it in ', link, ' to see your mail.');
@@ -1023,8 +1025,11 @@ async function refreshGmail(startSync = false, afterFirstList = null) {
     showCounts(shown.counts);
     showTotals(shown);
     gmailWriteAccess = state.write_access;
-    gmailStatus.textContent = (accounts.length > 1 ? accounts.length + ' Gmail accounts connected. ' : 'Gmail connected. ') + (scoped ? accountName(scoped) + ': ' : '') + shown.stored + ' message(s) saved locally (inbox and sent).' + syncLabel(shown) +
-      (!sync.running && sync.error ? ' ' + sync.error : '') +
+    mailFooterStatus.hidden = false;
+    mailFooterStatus.textContent = (scoped ? accountName(scoped) : accounts.length + ' account' + (accounts.length === 1 ? '' : 's')) +
+      ' · ' + Number(shown.stored || 0).toLocaleString() + ' emails' +
+      (shown.last_sync ? ' · Synced ' + new Intl.DateTimeFormat(undefined, {timeZone: userSettings.timezone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}).format(new Date(shown.last_sync * 1000)) : '');
+    gmailStatus.textContent = (!sync.running && sync.error ? sync.error : '') +
       (guess.running ? ' Guessing countries… ' + guess.done + ' of ' + guess.total + ' senders.' : '') +
       (!guess.running && guess.error ? ' Sender details: ' + guess.error : '') +
       (labels.running ? ' Labelling topics… ' + labels.done + ' of ' + labels.total + ' messages.' : '') +
