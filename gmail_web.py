@@ -886,7 +886,6 @@ def _auto_loop(db_path,config):
     while True:
         time.sleep(30)
         try:
-            if cooldown_remaining() > 0: continue
             with closing(connection(db_path)) as db:
                 due = []
                 idle = []
@@ -894,7 +893,7 @@ def _auto_loop(db_path,config):
                     minutes = prefs.effective(db,user_id,config)['auto_sync_minutes']
                     if idle_for_sync(user_id):
                         idle.append(user_id)
-                        if minutes and time.time() - _AUTO_LAST.get(user_id,0) >= minutes*60: due.append(user_id)
+                        if minutes and cooldown_remaining() == 0 and time.time() - _AUTO_LAST.get(user_id,0) >= minutes*60: due.append(user_id)
             for user_id in idle:
                 flush_imap_flags(db_path,config,user_id)
             for user_id in due:
