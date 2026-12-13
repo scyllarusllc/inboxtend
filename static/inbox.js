@@ -650,9 +650,6 @@ const mailFooterStatus = document.getElementById('mail-footer-status');
 const gmailSyncProgress = document.getElementById('gmail-sync-progress');
 const gmailRefresh = document.getElementById('gmail-refresh');
 let refreshRun = 0;
-function syncLabel(state) {
-  return state.last_sync ? ' Last synced ' + formatWhen(state.last_sync * 1000) + '.' : '';
-}
 // The one place the UI reads "unread" from. Whatever learns something new (the list reloading during a sync,
 // the toggle button, opening a message) updates it and calls paintRead(), so the open message follows live.
 const readState = new Map();
