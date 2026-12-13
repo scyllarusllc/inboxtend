@@ -69,7 +69,8 @@ class IMAPTests(unittest.TestCase):
                 gmail_web.flush_imap_flags(directory+'/mail.sqlite3',config,1)
                 self.assertEqual(FakeIMAP.stores[-1][1],'-FLAGS.SILENT')
                 result = gmail_web.mark_all_read(db,config,1,[messages[0]['id']])
-                self.assertEqual(result['imap_changed'],1)
+                self.assertEqual(result['imap_queued'],1)
+                gmail_web.flush_imap_flags(directory+'/mail.sqlite3',config,1)
                 self.assertEqual(FakeIMAP.stores[-1][1],'+FLAGS.SILENT')
             with patch.object(imap_web.imaplib,'IMAP4_SSL',RejectFlags):
                 failure = gmail_web.set_read(db,config,1,messages[0]['id'],False)

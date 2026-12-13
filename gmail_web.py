@@ -359,7 +359,7 @@ def mark_all_read(db,config,user_id,ids,*,write=False,opener=urlopen):
     has the gmail.modify grant (one batch request per account). A failed Gmail update keeps the local change and is
     reported, never raised. Returns {'marked', 'gmail_changed', 'gmail_error'}."""
     ids = list(dict.fromkeys(ids))
-    outcome = {'marked':len(ids),'gmail_changed':0,'imap_changed':0,'gmail_error':None}
+    outcome = {'marked':len(ids),'gmail_changed':0,'imap_changed':0,'imap_queued':0,'gmail_error':None}
     if not ids: return outcome
     marks = ','.join('?' * len(ids))
     with db:   # Read here; if Gmail still says unread, remember the local override (cleared below once Gmail agrees).
@@ -370,15 +370,14 @@ def mark_all_read(db,config,user_id,ids,*,write=False,opener=urlopen):
         by_account.setdefault(r['account_id'],[]).append(r['message_id'])
     for account_id,stored in by_account.items():
         if account_id is not None and account_id < 0:
-            import imap_web
-            try:
-                imap_web.set_seen(db,config,user_id,account_id,stored,True)
-                with db:
-                    for mid in stored:
-                        labels = [x for x in json.loads(db.execute('SELECT label_ids FROM gmail_messages WHERE user_id=? AND message_id=?',(user_id,mid)).fetchone()[0] or '[]') if x != 'UNREAD']
-                        db.execute('UPDATE gmail_messages SET label_ids=?,read_override=NULL WHERE user_id=? AND message_id=?',(json.dumps(labels),user_id,mid))
-                outcome['imap_changed'] += len(stored)
-            except (imap_web.IMAPError,ValueError) as exc: errors.append(str(exc))
+            import time
+            with db:
+                for mid in stored:
+                    db.execute('''INSERT INTO imap_flag_queue(user_id,message_id,read,updated_at)
+                        VALUES(?,?,1,?) ON CONFLICT(user_id,message_id) DO UPDATE SET
+                        read=1,updated_at=excluded.updated_at,attempts=0,next_attempt=0''',
+                        (user_id,mid,time.time_ns()))
+            outcome['imap_queued'] += len(stored)
             continue
         if not write: continue
         try: account = _account(db,user_id,account_id)
