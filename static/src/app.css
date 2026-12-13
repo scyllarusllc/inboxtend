@@ -360,6 +360,7 @@
   .mail-view-controls { @apply flex flex-wrap items-center gap-2; }
   .mail-view-controls [aria-pressed="true"] { @apply border-indigo-300 bg-indigo-50 text-indigo-800; }
   .mail-design-frame { @apply min-h-96 w-full rounded-xl border border-slate-200 bg-white; height: min(65vh, 760px); }
+  @media (min-width: 1024px) { .review-panel .mail-design-frame { height: calc(100svh - 12.5rem); min-height: 20rem; } }
   .mail-body-view [hidden] { display: none; }
   .conversation-thread { @apply mt-5 grid gap-2; }
   .conversation-thread h4, .attachment-heading { @apply mb-1 flex items-center gap-2; }
