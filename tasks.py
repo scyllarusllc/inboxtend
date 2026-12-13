@@ -183,6 +183,11 @@ def connection(path=DEFAULT_DB):
             updated_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
             next_attempt INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (user_id, message_id))''')
+        db.execute('''CREATE TABLE IF NOT EXISTS mail_image_cache (
+            user_id INTEGER NOT NULL, digest TEXT NOT NULL, url TEXT NOT NULL,
+            mime TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0,
+            next_attempt INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (user_id, digest))''')
         # Local copy of Gmail messages (headers, bodies, attachments), per app user.
         db.execute('''CREATE TABLE IF NOT EXISTS gmail_messages (
             user_id INTEGER NOT NULL, message_id TEXT NOT NULL, thread_id TEXT NOT NULL DEFAULT '',
