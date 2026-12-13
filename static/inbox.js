@@ -397,9 +397,6 @@ async function selectMessage(id) {
     finally { propose.disabled = false; }
   });
   const bar = el('div', undefined, 'action-bar');
-  const toolbarSubject = el('span', full.subject || '(No subject)', 'toolbar-subject');
-  toolbarSubject.title = full.subject || '(No subject)';
-  bar.append(toolbarSubject);
   if (full.direction !== 'sent') bar.append(reply);
   bar.append(propose);
   if (full.direction !== 'sent' && full.sender_address) bar.append(...importantButtons(full, () => reloadList()));
@@ -433,17 +430,20 @@ async function selectMessage(id) {
     note = el('p', readOwner?.provider === 'imap' ? 'Read and unread changes are also applied on the IMAP server.' : writesToGmail(readOwner) ? 'Read and unread changes are also applied in Gmail.' : 'Read and unread changes are kept in Inbox Tend only; Gmail is not changed.', 'meta mt-2');
   }
   const info = el('details', undefined, 'message-info');
-  info.append(el('summary', 'Details'));
+  const infoSummary = el('summary');
+  infoSummary.title = 'Show message details';
+  infoSummary.append(el('span', full.subject || '(No subject)', 'message-info-title'));
+  info.append(infoSummary);
   const infoPanel = el('div', undefined, 'message-info-panel');
   infoPanel.append(...head, ...(about ? [about] : []), ...(sendersBox ? [sendersBox] : []));
   messageExtraInfo.hidden = false;
   infoPanel.append(messageExtraInfo);
   if (remoteNote) infoPanel.append(remoteNote);
   info.append(infoPanel);
-  bar.append(info);
+  bar.prepend(info);
   iconToolbar(bar);
   detail.append(bar);
-  if (note) { note.classList.add('read-note'); detail.append(note); }
+  if (note) { note.classList.add('read-note'); infoPanel.append(note); }
   const imageCount = full.attachments.filter(file => file.mime_type.startsWith('image/')).length;
   if (imageCount) {
     const choices = el('section',undefined,'image-task-choices');

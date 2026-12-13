@@ -637,13 +637,20 @@
   @media (hover: none) { #inbox-grid #messages .row-wrap .row-read { opacity: 1; } }
   #inbox-grid #messages .row-wrap { position: relative; }
 
-  /* ---- The open message: icon toolbar on top, a two-line header, plain text ---- */
+  /* ---- The open message: one compact toolbar, with metadata in its subject menu ---- */
   #detail { display: flex; flex-direction: column; }
-  #detail > .action-bar { @apply sticky top-0 z-10 -mx-5 mb-2 mt-0 flex flex-wrap items-center gap-0.5 border-b border-slate-100 bg-white/95 px-4 py-1.5 backdrop-blur; order: -2; }
+  #detail > .action-bar { @apply sticky top-0 z-10 -mx-5 mb-0 mt-0 flex items-center gap-0.5 border-b border-slate-100 bg-white/95 px-4 py-1 backdrop-blur; order: -2; }
   #detail > .important-banner { order: -1; }
-  .action-bar button { @apply inline-flex size-9 items-center justify-center gap-0 rounded-full border-0 bg-transparent p-0 text-slate-600 shadow-none hover:bg-slate-100 hover:text-slate-900; font-size: 0; }
+  .action-bar button { @apply inline-flex size-8 shrink-0 items-center justify-center gap-0 rounded-full border-0 bg-transparent p-0 text-slate-600 shadow-none hover:bg-slate-100 hover:text-slate-900; font-size: 0; }
   .action-bar button i { font-size: 1rem; }
   .action-bar button:disabled { @apply opacity-40; }
+  .message-info { position: relative; flex: 1 1 0; min-width: 0; }
+  .message-info > summary { min-height: 2rem; padding-right: .5rem; font-size: .8rem; color: #334155; }
+  .message-info-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .message-info-panel { position: absolute; top: calc(100% + .4rem); left: 0; z-index: 20; width: min(28rem, calc(100cqw - 2rem)); max-height: min(75vh, 40rem); overflow-y: auto; padding: 1rem; border: 1px solid #cbd5e1; border-radius: .75rem; background: white; box-shadow: 0 16px 40px rgb(15 23 42 / .18); }
+  #message-extra-info { display: grid; gap: .25rem; margin-top: .75rem; padding-top: .75rem; border-top: 1px solid #e2e8f0; color: #64748b; font-size: .75rem; }
+  #message-extra-info[hidden] { display: none; }
+  .message-info-panel .mail-view-note, .message-info-panel .read-note { margin: .5rem 0 0; color: #64748b; font-size: .75rem; }
   .mail-subject { @apply mb-1 mt-2 text-xl font-normal leading-snug text-slate-900; }
   .mail-from { @apply flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-slate-600; }
   .mail-from strong { @apply font-semibold text-slate-900; }
