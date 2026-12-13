@@ -16,7 +16,7 @@ import sqlite3
 from time import perf_counter
 import traceback
 
-from fastapi import FastAPI, Request, HTTPException, Depends
+from fastapi import FastAPI, Request, HTTPException, Depends, Query
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response, HTMLResponse
 from fastapi.responses import JSONResponse
@@ -29,7 +29,7 @@ import gmail_web
 import translation_preload
 from task_api import router as task_router
 from task_api import current_user
-from mail_design import preview_document
+from mail_design import defer_preview_images, preview_document, preview_policy
 from mail_content import looks_like_html
 import mail_image_cache
 from tasks import connection
@@ -97,7 +97,8 @@ async def _design_user(request: Request, user=Depends(current_user)):
 
 
 @app.get('/api/connectors/gmail/messages/{message_id}/design', dependencies=[Depends(_start_design_timing)])
-def email_design(request: Request, message_id: str, remote_images: bool = False, user=Depends(_design_user)):
+def email_design(request: Request, message_id: str, remote_images: bool = False,
+                 preview_key: str | None = Query(None, pattern=r'^[0-9a-f]{32}$'), user=Depends(_design_user)):
     started = perf_counter()
     path = getattr(request.app.state, 'db_path', DEFAULT_DB)
     with connection(path) as db:
@@ -106,8 +107,10 @@ def email_design(request: Request, message_id: str, remote_images: bool = False,
     queried = perf_counter()
     if row is None or not (row['body_html'] or looks_like_html(row['body_text'])):
         raise HTTPException(404, 'HTML design unavailable')
-    policy = "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:" + (' https:' if remote_images else '') + "; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
-    document = preview_document(row['body_html'] or row['body_text'], remote_images)
+    nonce = secrets.token_urlsafe(18) if preview_key else None
+    sandbox = 'sandbox allow-popups allow-popups-to-escape-sandbox' + (' allow-scripts' if nonce else '')
+    policy = sandbox + '; ' + preview_policy(remote_images, nonce) + "; frame-ancestors 'self'"
+    document = preview_document(row['body_html'] or row['body_text'], remote_images, key=preview_key, nonce=nonce)
     rendered = perf_counter()
     cache_query_time = 0.0
     if remote_images:
@@ -134,6 +137,8 @@ def email_design(request: Request, message_id: str, remote_images: bool = False,
                         embedded[key] = 'data:' + cached[key] + ';base64,' + base64.b64encode(data).decode('ascii')
                 return match.group(1) + embedded.get(key,url) + match.group(3)
             document = re.sub(r'(<img\b[^>]*\bsrc=")(https://[^"]+)(")', local_image, document, flags=re.I)
+    if preview_key:
+        document = defer_preview_images(document)
     images_ready = perf_counter()
     response = HTMLResponse(document, headers={
         'Content-Security-Policy': policy, 'Cache-Control': 'no-store',

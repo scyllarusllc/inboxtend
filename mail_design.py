@@ -1,7 +1,8 @@
-"""Isolated rendering of an email's original HTML layout: no scripts; https links open in a new tab."""
+"""Isolated rendering of an email's original HTML without sender scripts."""
 from __future__ import annotations
 
 import bleach
+import json
 import re
 from bleach.css_sanitizer import CSSSanitizer
 
@@ -26,10 +27,41 @@ def clean_email_html(markup: str, remote_images: bool = False) -> str:
     return re.sub(r'<a\b', '<a target="_blank" rel="noopener noreferrer nofollow ugc"', clean)
 
 
-def preview_document(markup: str, remote_images: bool = False) -> str:
+def preview_policy(remote_images: bool, nonce: str | None = None) -> str:
+    policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:" + (' https:' if remote_images else '') + "; font-src data:; form-action 'none'; base-uri 'none'"
+    if nonce:
+        policy += f"; script-src 'nonce-{nonce}'"
+    return policy
+
+
+def defer_preview_images(document: str) -> str:
+    return re.sub(r'(<img\b[^>]*?\s)src="([^"]*)"', r'\1data-inboxtend-src="\2"', document)
+
+
+def preview_document(markup: str, remote_images: bool = False, *, key: str | None = None, nonce: str | None = None) -> str:
     clean = clean_email_html(markup, remote_images)
     # Set these after sanitization so sender-supplied attributes can't override them.
     clean = re.sub(r'<img\b', '<img loading="lazy" decoding="async" fetchpriority="low"', clean)
-    policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:" + (' https:' if remote_images else '') + "; font-src data:; form-action 'none'; base-uri 'none'"
-    # The route also sends this CSP as a response header; the iframe itself has sandbox="".
-    return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '"></head><body>' + clean + '</body></html>'
+    policy = preview_policy(remote_images, nonce)
+    bootstrap = ''
+    if key and nonce:
+        bootstrap = f'''<script nonce="{nonce}">
+(() => {{
+  const key = {json.dumps(key)};
+  const origin = location.origin;
+  const startImages = event => {{
+    if (event.source !== parent || event.origin !== origin ||
+        event.data?.type !== 'inboxtend-preview-images' || event.data.key !== key) return;
+    removeEventListener('message', startImages);
+    requestAnimationFrame(() => requestAnimationFrame(() => {{
+      for (const image of document.querySelectorAll('img[data-inboxtend-src]')) {{
+        image.src = image.getAttribute('data-inboxtend-src');
+        image.removeAttribute('data-inboxtend-src');
+      }}
+    }}));
+  }};
+  addEventListener('message', startImages);
+  parent.postMessage({{type: 'inboxtend-preview-ready', key}}, origin);
+}})();
+</script>'''
+    return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '"></head><body>' + clean + bootstrap + '</body></html>'
