@@ -13,6 +13,7 @@ import os
 import re
 import secrets
 import sqlite3
+from time import perf_counter
 import traceback
 
 from fastapi import FastAPI, Request, HTTPException, Depends
@@ -85,24 +86,39 @@ app.include_router(task_router)
 _dev_boot = secrets.token_hex(8)
 
 
-@app.get('/api/connectors/gmail/messages/{message_id}/design')
-def email_design(request: Request, message_id: str, remote_images: bool = False, user=Depends(current_user)):
+async def _start_design_timing(request: Request):
+    request.state.design_started = perf_counter()
+
+
+async def _design_user(request: Request, user=Depends(current_user)):
+    request.state.design_authenticated = perf_counter()
+    return user
+
+
+@app.get('/api/connectors/gmail/messages/{message_id}/design', dependencies=[Depends(_start_design_timing)])
+def email_design(request: Request, message_id: str, remote_images: bool = False, user=Depends(_design_user)):
+    started = perf_counter()
     path = getattr(request.app.state, 'db_path', DEFAULT_DB)
     with connection(path) as db:
         row = db.execute('SELECT body_html,body_text FROM gmail_messages WHERE user_id=? AND message_id=?',
                          (user['id'], message_id)).fetchone()
+    queried = perf_counter()
     if row is None or not (row['body_html'] or looks_like_html(row['body_text'])):
         raise HTTPException(404, 'HTML design unavailable')
     policy = "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:" + (' https:' if remote_images else '') + "; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
     document = preview_document(row['body_html'] or row['body_text'], remote_images)
+    rendered = perf_counter()
+    cache_query_time = 0.0
     if remote_images:
         urls = {mail_image_cache.digest(html.unescape(url)) for url in mail_image_cache.IMAGE_URL.findall(document)
                 if url.startswith('https://')}
         if urls:
+            cache_query_started = perf_counter()
             with connection(path) as db:
                 cached = {r['digest']:r['mime'] for r in db.execute(
                     'SELECT digest,mime FROM mail_image_cache WHERE user_id=? AND size>0 AND digest IN (' + ','.join('?' for _ in urls) + ')',
                     (user['id'],*urls))}
+            cache_query_time = perf_counter() - cache_query_started
             embedded = {}
             embedded_bytes = 0
             def local_image(match):
@@ -117,9 +133,21 @@ def email_design(request: Request, message_id: str, remote_images: bool = False,
                         embedded[key] = 'data:' + cached[key] + ';base64,' + base64.b64encode(data).decode('ascii')
                 return match.group(1) + embedded.get(key,url) + match.group(3)
             document = re.sub(r'(<img\b[^>]*\bsrc=")(https://[^"]+)(")', local_image, document, flags=re.I)
-    return HTMLResponse(document, headers={
+    images_ready = perf_counter()
+    response = HTMLResponse(document, headers={
         'Content-Security-Policy': policy, 'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer'})
+    timings = {
+        'auth': request.state.design_authenticated - request.state.design_started,
+        'handler_wait': started - request.state.design_authenticated,
+        'body_db': queried - started,
+        'render': rendered - queried,
+        'image_db': cache_query_time,
+        'image_embed': images_ready - rendered - cache_query_time,
+        'total': perf_counter() - request.state.design_started,
+    }
+    response.headers['Server-Timing'] = ', '.join(f'{name};dur={seconds * 1000:.2f}' for name, seconds in timings.items())
+    return response
 
 
 

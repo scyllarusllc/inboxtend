@@ -28,6 +28,8 @@ def clean_email_html(markup: str, remote_images: bool = False) -> str:
 
 def preview_document(markup: str, remote_images: bool = False) -> str:
     clean = clean_email_html(markup, remote_images)
+    # Set these after sanitization so sender-supplied attributes can't override them.
+    clean = re.sub(r'<img\b', '<img loading="lazy" decoding="async" fetchpriority="low"', clean)
     policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:" + (' https:' if remote_images else '') + "; font-src data:; form-action 'none'; base-uri 'none'"
     # The route also sends this CSP as a response header; the iframe itself has sandbox="".
     return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '"></head><body>' + clean + '</body></html>'

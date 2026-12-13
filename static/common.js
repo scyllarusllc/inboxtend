@@ -128,26 +128,42 @@ function mailBodyView(message) {
   frame.title = 'Original email design';
   frame.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');   // No scripts, no same-origin: links may only open a new tab.
   frame.referrerPolicy = 'no-referrer';
-  frame.loading = 'lazy';
+  // Start the HTML request right away. Lazy images inside the frame do not gate its load event.
+  frame.loading = 'eager';
+  let frameReady = false;
   let remoteImages = Boolean(userSettings.load_remote_images);
   const updateRemote = () => {
     remote.replaceChildren(icon('eye'), document.createTextNode(remoteImages ? ' Hide remote images' : ' Load remote images'));
     note.textContent = remoteImages ? 'Remote images are loaded from the sender’s servers. Links open in a new tab.' : 'Remote images are off. Links open in a new tab.';
   };
   const previewUrl = () => '/api/connectors/gmail/messages/' + encodeURIComponent(message.id) + '/design' + (remoteImages ? '?remote_images=true' : '');
+  const paintPreview = () => {
+    frame.hidden = !showingOriginal || !frameReady;
+    text.hidden = showingOriginal && frameReady;
+  };
+  const loadPreview = () => {
+    frameReady = false;
+    paintPreview();
+    frame.src = previewUrl();
+  };
+  frame.addEventListener('load', () => {
+    if (!frame.hasAttribute('src')) return;
+    frameReady = true;
+    paintPreview();
+  });
   const show = original => {
     showingOriginal = original;
     design.setAttribute('aria-pressed', String(original));
     easy.setAttribute('aria-pressed', String(!original));
-    frame.hidden = remote.hidden = note.hidden = !original;
-    text.hidden = original;
-    if (original && !frame.src) frame.src = previewUrl();
+    remote.hidden = note.hidden = !original;
+    paintPreview();
+    if (original && !frame.hasAttribute('src')) loadPreview();
   };
   design.addEventListener('click', () => show(true));
   easy.addEventListener('click', () => show(false));
   remote.addEventListener('click', () => {
     remoteImages = !remoteImages;
-    frame.src = previewUrl();
+    loadPreview();
     updateRemote();
   });
   updateRemote();
