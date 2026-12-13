@@ -645,6 +645,7 @@ function chooseFolder(next) {
 folderInbox.addEventListener('click', () => chooseFolder('inbox'));
 folderSent.addEventListener('click', () => chooseFolder('sent'));
 const gmailStatus = document.getElementById('gmail-status');
+document.getElementById('inbox-footer').hidden = false;
 const mailFooterStatus = document.getElementById('mail-footer-status');
 const gmailSyncProgress = document.getElementById('gmail-sync-progress');
 const gmailRefresh = document.getElementById('gmail-refresh');
