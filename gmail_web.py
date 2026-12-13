@@ -911,6 +911,21 @@ def start_auto_sync(db_path,config):
             minutes = prefs.effective(db,r[0],config)['auto_sync_minutes'] or 5
             _AUTO_LAST[r[0]] = max(r[1] or 0,time.time() - minutes*60 + 60)   # First run about a minute after start unless synced recently.
     threading.Thread(target=_auto_loop,args=(db_path,config),daemon=True,name='gmail-auto-sync').start()
+    threading.Thread(target=_image_cache_loop,args=(db_path,),daemon=True,name='mail-image-cache').start()
+
+def _image_cache_loop(db_path):
+    import mail_image_cache
+    import time
+    while True:
+        time.sleep(30)
+        try:
+            with closing(connection(db_path)) as db:
+                users = [r[0] for r in db.execute('SELECT user_id FROM gmail_connections UNION SELECT user_id FROM imap_connections')]
+            for user_id in users:
+                if idle_for_sync(user_id) and not sync_progress(user_id)['running']:
+                    mail_image_cache.fill(db_path,user_id)
+        except Exception:
+            log.exception('idle image cache failed')
 
 def message(db,config,user_id,message_id,*,opener=urlopen):
     """One complete message from the local copy; Gmail is contacted only if it is missing or stored without its body."""
