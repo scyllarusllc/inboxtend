@@ -309,18 +309,16 @@ def set_read(db,config,user_id,message_id,read,*,write=False,opener=urlopen):
     want_unread = not read
     outcome = {'unread':want_unread,'gmail_changed':False,'imap_changed':False,'gmail_error':None}
     if row['account_id'] is not None and row['account_id'] < 0:
-        import imap_web
-        try:
-            imap_web.set_seen(db,config,user_id,row['account_id'],[message_id],read)
-            labels = [x for x in json.loads(row['label_ids'] or '[]') if x != 'UNREAD']
-            if want_unread: labels.append('UNREAD')
-            with db:
-                db.execute('UPDATE gmail_messages SET label_ids=?,read_override=NULL WHERE user_id=? AND message_id=?',
-                           (json.dumps(labels),user_id,message_id))
-            outcome['imap_changed'] = True
-            return outcome
-        except (imap_web.IMAPError,ValueError) as exc:
-            outcome['gmail_error'] = str(exc)
+        import time
+        with db:
+            db.execute('UPDATE gmail_messages SET read_override=? WHERE user_id=? AND message_id=?',
+                       (0 if want_unread else 1,user_id,message_id))
+            db.execute('''INSERT INTO imap_flag_queue(user_id,message_id,read,updated_at)
+                          VALUES(?,?,?,?) ON CONFLICT(user_id,message_id) DO UPDATE SET
+                          read=excluded.read,updated_at=excluded.updated_at,attempts=0,next_attempt=0''',
+                       (user_id,message_id,int(read),time.time_ns()))
+        outcome['imap_queued'] = True
+        return outcome
     if write and not message_id.startswith('imap-'):
         try: account, gmail_id = _split(db,user_id,message_id)
         except GmailConnectionError as exc: account, gmail_id = None, ''; outcome['gmail_error'] = str(exc)
@@ -840,6 +838,49 @@ def idle_for_sync(user_id):
     with _LOCK:
         return time.monotonic() - _LAST_ACTIVITY.get(user_id, float('-inf')) >= IDLE_SYNC_SECONDS
 
+def flush_imap_flags(db_path, config, user_id):
+    """Send locally saved read changes to IMAP while the user is idle."""
+    import imap_web
+    import time
+    with closing(connection(db_path)) as db:
+        queued = db.execute('''SELECT q.message_id,q.read,q.updated_at,q.attempts,m.account_id
+            FROM imap_flag_queue q LEFT JOIN gmail_messages m
+            ON m.user_id=q.user_id AND m.message_id=q.message_id
+            WHERE q.user_id=? AND q.next_attempt<=? ORDER BY q.updated_at LIMIT 100''',
+            (user_id,int(time.time()))).fetchall()
+        groups = {}
+        for row in queued:
+            if row['account_id'] is None:
+                with db: db.execute('DELETE FROM imap_flag_queue WHERE user_id=? AND message_id=?',(user_id,row['message_id']))
+                continue
+            groups.setdefault((row['account_id'],row['read']),[]).append(row)
+        for (account_id,read),rows in groups.items():
+            try:
+                imap_web.set_seen(db,config,user_id,account_id,[r['message_id'] for r in rows],bool(read))
+            except (imap_web.IMAPError,ValueError):
+                with db:
+                    for row in rows:
+                        delay = min(3600,60 * 2 ** min(row['attempts'],6))
+                        db.execute('''UPDATE imap_flag_queue SET attempts=attempts+1,next_attempt=?
+                            WHERE user_id=? AND message_id=? AND updated_at=?''',
+                            (int(time.time())+delay,user_id,row['message_id'],row['updated_at']))
+                continue
+            with db:
+                for row in rows:
+                    current = db.execute('SELECT read,updated_at FROM imap_flag_queue WHERE user_id=? AND message_id=?',
+                                         (user_id,row['message_id'])).fetchone()
+                    if not current or current['updated_at'] != row['updated_at']: continue
+                    saved = db.execute('SELECT label_ids FROM gmail_messages WHERE user_id=? AND message_id=?',
+                                       (user_id,row['message_id'])).fetchone()
+                    if saved:
+                        try: labels = json.loads(saved['label_ids'] or '[]')
+                        except ValueError: labels = []
+                        labels = [x for x in labels if x != 'UNREAD'] + ([] if read else ['UNREAD'])
+                        db.execute('UPDATE gmail_messages SET label_ids=?,read_override=NULL WHERE user_id=? AND message_id=?',
+                                   (json.dumps(labels),user_id,row['message_id']))
+                    db.execute('DELETE FROM imap_flag_queue WHERE user_id=? AND message_id=?',
+                               (user_id,row['message_id']))
+
 def _auto_loop(db_path,config):
     """Every 30 s: sync each connected user whose own "Fetch new mail every N minutes" setting has elapsed."""
     import time
@@ -849,9 +890,14 @@ def _auto_loop(db_path,config):
             if cooldown_remaining() > 0: continue
             with closing(connection(db_path)) as db:
                 due = []
+                idle = []
                 for user_id in [r[0] for r in db.execute('SELECT user_id FROM gmail_connections UNION SELECT user_id FROM imap_connections')]:
                     minutes = prefs.effective(db,user_id,config)['auto_sync_minutes']
-                    if minutes and time.time() - _AUTO_LAST.get(user_id,0) >= minutes*60 and idle_for_sync(user_id): due.append(user_id)
+                    if idle_for_sync(user_id):
+                        idle.append(user_id)
+                        if minutes and time.time() - _AUTO_LAST.get(user_id,0) >= minutes*60: due.append(user_id)
+            for user_id in idle:
+                flush_imap_flags(db_path,config,user_id)
             for user_id in due:
                 _AUTO_LAST[user_id] = time.time()   # One attempt per interval, even when it fails (a revoked token must not be retried every tick).
                 start_sync(db_path,config,user_id)
