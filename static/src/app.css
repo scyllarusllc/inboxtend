@@ -85,7 +85,11 @@
   .nav-link[aria-current="page"] i { @apply text-indigo-500; }
   .site-footer { @apply flex flex-wrap justify-between gap-2 border-t border-slate-200 bg-white px-4 py-4 text-xs text-slate-500 sm:px-6 lg:px-8; }
   body:has(.inbox-app) .footer-brand { display: none; }
+  .inbox-footer { display: flex; align-items: center; gap: .75rem; flex: 1; min-width: 0; }
+  .inbox-footer[hidden], .inbox-footer > [hidden] { display: none; }
   #mail-footer-status:not([hidden]) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .inbox-footer .sync-progress { flex: none; white-space: nowrap; }
+  .inbox-footer button.icon-only { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: 9999px; background: transparent; box-shadow: none; }
   .page-shell { @apply w-full px-4 py-8 sm:px-6 lg:px-8; }
   .navigation-top { display: flex; align-items: center; gap: .75rem; min-width: 0; }
   .nav-toggle { display: none; flex: none; width: 2.5rem; height: 2.5rem; align-items: center; justify-content: center; border: 0; border-radius: .75rem; background: transparent; color: #475569; box-shadow: none; }
@@ -223,7 +227,7 @@
   /* Inbox workspace, built like Gmail. From 1024 px the page is the window itself (no page scroll): a slim sync line, then the
      mail list and one reading pane side by side, each scrolling on its own. The reading pane holds the message and, beside it,
      its translation (one scroll area). Narrower than that, everything is one column. */
-  .inbox-app { @apply py-3; }
+  .inbox-app { @apply py-1; }
   .sync-bar { @apply mb-2 flex items-center gap-2 text-xs text-slate-500; }
   .sync-status-group { @apply min-w-0 flex-1; }
   .sync-status { @apply m-0 text-xs leading-5; overflow-wrap: anywhere; }

@@ -1039,8 +1039,9 @@ async function refreshGmail(startSync = false, afterFirstList = null) {
       (!sites.running && sites.error ? ' Website guesses: ' + sites.error : '');
     const imageCache = state.image_cache || {cached: 0, total: 0};
     gmailSyncProgress.hidden = !sync.running && !imageCache.total;
-    gmailSyncProgress.textContent = (sync.running ? 'Syncing… ' + sync.done + ' of ' + sync.total + ' new message(s).' + (sync.rate_limited_s > 0 ? ' Gmail is limiting requests, so the download is paused for about ' + sync.rate_limited_s + ' s and then continues.' : '') : '') +
-      (imageCache.total ? (sync.running ? ' ' : '') + 'Images cached: ' + imageCache.cached + ' of ' + imageCache.total + '.' : '');
+    gmailSyncProgress.textContent = (sync.running ? 'Sync ' + sync.done + '/' + sync.total : '') +
+      (imageCache.total ? (sync.running ? ' · ' : '') + 'Images ' + imageCache.cached.toLocaleString() + '/' + imageCache.total.toLocaleString() : '');
+    gmailSyncProgress.title = sync.rate_limited_s > 0 ? 'Gmail is limiting requests. Sync resumes in about ' + sync.rate_limited_s + ' seconds.' : '';
     if (!busy) { if (window.refreshStats) window.refreshStats(); return; }
     await new Promise(resolve => setTimeout(resolve, 2000));
     if (run !== refreshRun) return;
@@ -1103,7 +1104,7 @@ async function init() {
         seenImages = images;
         if (state.image_cache?.total) {
           gmailSyncProgress.hidden = false;
-          gmailSyncProgress.textContent = 'Images cached: ' + state.image_cache.cached + ' of ' + state.image_cache.total + '.';
+          gmailSyncProgress.textContent = 'Images ' + state.image_cache.cached.toLocaleString() + '/' + state.image_cache.total.toLocaleString();
         }
       }
       if (mark !== seen && !state.sync.running) { seen = mark; await refreshGmail(); }
