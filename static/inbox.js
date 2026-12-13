@@ -1031,8 +1031,10 @@ async function refreshGmail(startSync = false, afterFirstList = null) {
       (!labels.running && labels.error ? ' Topic icons: ' + labels.error : '') +
       (sites.running ? ' Finding likely websites… ' + sites.done + ' of ' + sites.total + ' messages.' : '') +
       (!sites.running && sites.error ? ' Website guesses: ' + sites.error : '');
-    gmailSyncProgress.hidden = !sync.running;
-    gmailSyncProgress.textContent = sync.running ? 'Syncing… ' + sync.done + ' of ' + sync.total + ' new message(s).' + (sync.rate_limited_s > 0 ? ' Gmail is limiting requests, so the download is paused for about ' + sync.rate_limited_s + ' s and then continues.' : '') : '';
+    const imageCache = state.image_cache || {cached: 0, total: 0};
+    gmailSyncProgress.hidden = !sync.running && !imageCache.total;
+    gmailSyncProgress.textContent = (sync.running ? 'Syncing… ' + sync.done + ' of ' + sync.total + ' new message(s).' + (sync.rate_limited_s > 0 ? ' Gmail is limiting requests, so the download is paused for about ' + sync.rate_limited_s + ' s and then continues.' : '') : '') +
+      (imageCache.total ? (sync.running ? ' ' : '') + 'Images cached: ' + imageCache.cached + ' of ' + imageCache.total + '.' : '');
     if (!busy) { if (window.refreshStats) window.refreshStats(); return; }
     await new Promise(resolve => setTimeout(resolve, 2000));
     if (run !== refreshRun) return;
@@ -1083,13 +1085,21 @@ async function init() {
   refreshGmail(false, wanted ? () => { currentGroup = null; selectMessage(wanted); } : null)
     .catch(error => { gmailStatus.textContent = error.message; if (!lastData) list.textContent = ''; });
   // The server syncs on a timer. While this page is open and visible, look once a minute and redraw only if mail was synced.
-  let seen = null;
+  let seen = null, seenImages = null;
   setInterval(async () => {
     if (document.hidden) return;
     try {
       const state = await request('/api/connectors/gmail/status');
       const mark = state.connected ? String(state.last_sync) : null;
-      if (seen === null) { seen = mark; return; }
+      const images = state.image_cache ? state.image_cache.cached + ':' + state.image_cache.total : null;
+      if (seen === null) { seen = mark; seenImages = images; return; }
+      if (images !== seenImages) {
+        seenImages = images;
+        if (state.image_cache?.total) {
+          gmailSyncProgress.hidden = false;
+          gmailSyncProgress.textContent = 'Images cached: ' + state.image_cache.cached + ' of ' + state.image_cache.total + '.';
+        }
+      }
       if (mark !== seen && !state.sync.running) { seen = mark; await refreshGmail(); }
     } catch (error) { /* try again next minute */ }
   }, 60000);

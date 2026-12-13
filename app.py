@@ -860,8 +860,11 @@ class Handler:
                 labelling = dict(topics.progress(session['id']),pending=topics.pending_count(db,session['id']) if connected else 0)
                 linking = dict(websites.progress(session['id']),pending=websites.pending_count(db,session['id']) if connected else 0)
                 limit = prefs.effective(db,session['id'],self.gmail_config)['sync_max_messages'] if connected else None
+                image_cache = db.execute('SELECT COUNT(*) AS total,COUNT(NULLIF(size,0)) AS cached FROM mail_image_cache WHERE user_id=?',
+                                         (session['id'],)).fetchone()
             return self._json(200,{'configured':gmail_web.configured(self.gmail_config) or any(a['provider']=='imap' for a in accounts),'gmail_configured':gmail_web.configured(self.gmail_config),'connected':connected,'accounts':accounts,
-                                   'last_sync':stamp,'stored':stored,'counts':counts,'write_access':writable,'remote':remote,'flags':guessing,'topics':labelling,'websites':linking,'sync_limit':limit,'sync':gmail_web.sync_progress(session['id'])})
+                                   'last_sync':stamp,'stored':stored,'counts':counts,'write_access':writable,'remote':remote,'flags':guessing,'topics':labelling,'websites':linking,'sync_limit':limit,'sync':gmail_web.sync_progress(session['id']),
+                                   'image_cache':{'cached':image_cache['cached'],'total':image_cache['total']}})
         if re.fullmatch(r'/api/tasks/\d+/sync-mail',path):
             task_id = int(path.split('/')[3])
             with self._db() as db:
