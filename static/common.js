@@ -123,7 +123,7 @@ function mailBodyView(message) {
   const design = iconButton('eye', 'Original design');
   const easy = iconButton('list-check', 'Easy read');
   const remote = iconButton('eye', 'Load remote images');
-  const note = el('p', undefined, 'meta');
+  const note = el('p', undefined, 'meta mail-view-note');
   const frame = el('iframe', undefined, 'mail-design-frame');
   frame.title = 'Original email design';
   frame.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');   // No scripts, no same-origin: links may only open a new tab.

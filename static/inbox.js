@@ -18,6 +18,7 @@ function loadMessage(id) {
 // What the list shows: search words (Gmail-style operators work), two quick filters, and how many rows are drawn.
 let flagsAttempted = false, topicsAttempted = false, websitesAttempted = false;
 const websiteLink = document.getElementById('message-website-link');
+const messageExtraInfo = document.getElementById('message-extra-info');
 function clearWebsiteLink() { websiteLink.hidden = true; websiteLink.removeAttribute('href'); }
 function showWebsiteLink(url) {
   clearWebsiteLink();
@@ -282,7 +283,7 @@ async function selectMessage(id) {
   }
   draft.replaceChildren();
   relatedMessages.replaceChildren();
-  if (window.innerWidth < 1024) document.getElementById('review-heading').scrollIntoView({behavior: 'smooth', block: 'start'});   // One column: the message is below the list, so bring it into view.
+  if (window.innerWidth < 1024) detail.scrollIntoView({behavior: 'smooth', block: 'start'});   // One column: the message is below the list, so bring it into view.
   const preview = [el('h3', m.subject || '(No subject)'),
     el('div', (m.from || 'Unknown sender') + ' · ' + formatWhen(m.internal_date, m.date || 'No date'), 'meta')];
   if (m.snippet) preview.push(el('p', m.snippet, 'email-excerpt'));
@@ -322,6 +323,7 @@ async function selectMessage(id) {
     head.push(more);
   }
   const body = mailBodyView(full);
+  const remoteNote = body.querySelector('.mail-view-note');
   const person = personCard(full.person, full);
   const archiveAction = full.direction !== 'sent' && full.sender_address
     ? archiveSenderButton(full, () => reloadList()) : null;
@@ -338,7 +340,7 @@ async function selectMessage(id) {
       sendersBox.append(actions);
     }
   }
-  detail.replaceChildren(...head, ...(about ? [about] : []), ...(sendersBox ? [sendersBox] : []), body);
+  detail.replaceChildren(body);
   const attachments = renderAttachments(full);
   if (currentGroup && currentGroup.kind === 'person' && currentGroup.messages.length > 1) {
     const all = el('section', undefined, 'conversation-thread');
@@ -395,6 +397,9 @@ async function selectMessage(id) {
     finally { propose.disabled = false; }
   });
   const bar = el('div', undefined, 'action-bar');
+  const toolbarSubject = el('span', full.subject || '(No subject)', 'toolbar-subject');
+  toolbarSubject.title = full.subject || '(No subject)';
+  bar.append(toolbarSubject);
   if (full.direction !== 'sent') bar.append(reply);
   bar.append(propose);
   if (full.direction !== 'sent' && full.sender_address) bar.append(...importantButtons(full, () => reloadList()));
@@ -427,6 +432,15 @@ async function selectMessage(id) {
     const readOwner = accounts.find(a => a.id === full.account_id);
     note = el('p', readOwner?.provider === 'imap' ? 'Read and unread changes are also applied on the IMAP server.' : writesToGmail(readOwner) ? 'Read and unread changes are also applied in Gmail.' : 'Read and unread changes are kept in Inbox Tend only; Gmail is not changed.', 'meta mt-2');
   }
+  const info = el('details', undefined, 'message-info');
+  info.append(el('summary', 'Details'));
+  const infoPanel = el('div', undefined, 'message-info-panel');
+  infoPanel.append(...head, ...(about ? [about] : []), ...(sendersBox ? [sendersBox] : []));
+  messageExtraInfo.hidden = false;
+  infoPanel.append(messageExtraInfo);
+  if (remoteNote) infoPanel.append(remoteNote);
+  info.append(infoPanel);
+  bar.append(info);
   iconToolbar(bar);
   detail.append(bar);
   if (note) { note.classList.add('read-note'); detail.append(note); }
