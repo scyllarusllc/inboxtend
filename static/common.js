@@ -126,31 +126,49 @@ function mailBodyView(message) {
   const note = el('p', undefined, 'meta mail-view-note');
   const frame = el('iframe', undefined, 'mail-design-frame');
   frame.title = 'Original email design';
-  frame.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');   // No scripts, no same-origin: links may only open a new tab.
+  // Only the nonce-protected preview bootstrap can run. The frame keeps an opaque origin.
+  frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
   frame.referrerPolicy = 'no-referrer';
-  // Start the HTML request right away. Lazy images inside the frame do not gate its load event.
   frame.loading = 'eager';
   let frameReady = false;
+  let previewKey = '', imagesStarted = false;
+  let stopWaitingForPreview = () => {};
   let remoteImages = Boolean(userSettings.load_remote_images);
   const updateRemote = () => {
     remote.replaceChildren(icon('eye'), document.createTextNode(remoteImages ? ' Hide remote images' : ' Load remote images'));
     note.textContent = remoteImages ? 'Remote images are loaded from the sender’s servers. Links open in a new tab.' : 'Remote images are off. Links open in a new tab.';
   };
-  const previewUrl = () => '/api/connectors/gmail/messages/' + encodeURIComponent(message.id) + '/design' + (remoteImages ? '?remote_images=true' : '');
+  const previewUrl = () => '/api/connectors/gmail/messages/' + encodeURIComponent(message.id) +
+    '/design?preview_key=' + previewKey + (remoteImages ? '&remote_images=true' : '');
   const paintPreview = () => {
     frame.hidden = !showingOriginal || !frameReady;
     text.hidden = showingOriginal && frameReady;
+    if (!frame.hidden && !imagesStarted) {
+      imagesStarted = true;
+      frame.contentWindow.postMessage({type: 'inboxtend-preview-images', key: previewKey}, '*');
+    }
   };
   const loadPreview = () => {
+    stopWaitingForPreview();
     frameReady = false;
+    imagesStarted = false;
+    previewKey = crypto.randomUUID().replaceAll('-', '');
+    const ready = event => {
+      if (event.source !== frame.contentWindow || event.origin !== 'null' ||
+          event.data?.type !== 'inboxtend-preview-ready' || event.data.key !== previewKey) return;
+      stopWaitingForPreview();
+      frameReady = true;
+      paintPreview();
+    };
+    const timeout = setTimeout(() => stopWaitingForPreview(), 30000);
+    stopWaitingForPreview = () => {
+      clearTimeout(timeout);
+      window.removeEventListener('message', ready);
+    };
+    window.addEventListener('message', ready);
     paintPreview();
     frame.src = previewUrl();
   };
-  frame.addEventListener('load', () => {
-    if (!frame.hasAttribute('src')) return;
-    frameReady = true;
-    paintPreview();
-  });
   const show = original => {
     showingOriginal = original;
     design.setAttribute('aria-pressed', String(original));
