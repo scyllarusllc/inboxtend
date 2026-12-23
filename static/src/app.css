@@ -195,13 +195,13 @@
   .toast-message { max-height: min(45vh,22rem); overflow-y: auto; overflow-wrap: anywhere; }
   /* The trail tapers behind the moving pill. It disappears while the text rests. */
   #notice.app-toast::after {
-    content: ""; position: absolute; right: 100%; top: 50%; height: 18px; width: min(32vw, 19rem);
+    content: ""; position: absolute; right: 100%; top: calc(50% - 9px); height: 18px; width: min(32vw, 19rem);
     background: linear-gradient(90deg, transparent, var(--glow) 85%, white);
     clip-path: polygon(0 50%,100% 31%,100% 69%); transform-origin: right;
     opacity: 0; pointer-events: none;
   }
   .toast-star {
-    position: absolute; right: -9px; top: calc(50% - 9px); width: 18px; height: 18px;
+    position: absolute; right: -1px; top: calc(50% - 9px); width: 18px; height: 18px;
     filter: drop-shadow(0 0 3px white) drop-shadow(0 0 7px var(--glow));
     opacity: 0; pointer-events: none;
   }
@@ -226,10 +226,9 @@
     to { transform: translateX(calc(50vw + 2rem)); opacity: 0; }
   }
   @keyframes toast-light {
-    0%, 25% { opacity: 1; transform: translateY(-1px) scale(1); }
-    100% { opacity: 0; transform: translateY(-1px) scale(0); }
+    0%, 35% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(0); }
   }
-  #notice.app-toast::after { margin-top: -9px; }
   .dev-update-banner { position: fixed; left: 50%; bottom: max(4.5rem, calc(env(safe-area-inset-bottom) + 4rem)); z-index: 49; display: flex; align-items: center; gap: .75rem; max-width: calc(100vw - 2rem); padding: .5rem .75rem; border-radius: 1rem; background: #1e293b; color: #fff; box-shadow: 0 10px 30px rgb(15 23 42 / .25); transform: translateX(-50%); font-size: .875rem; }
   .dev-update-banner[hidden] { display: none; }
   .dev-update-banner button { margin: 0; padding: .35rem .6rem; border: 1px solid #64748b; border-radius: .5rem; background: #334155; color: #fff; white-space: nowrap; }
