@@ -20,7 +20,7 @@ from sqlmodel import select
 
 from auth import cookie_token
 from db_models import Task, TaskAttachment, TaskImageReview, session as model_session
-from tasks import DEFAULT_DB, connection, decorate, _soon, events, task_work_plan
+from tasks import DEFAULT_DB, connection, list_tasks, decorate, _soon, events, task_work_plan
 from tasks import task_image_texts, save_task_image_texts
 from app import raster_preview_mime
 import ai
@@ -56,13 +56,7 @@ def json_result(data):
 
 def task_rows(user_id, path=DEFAULT_DB):
     with connection(path) as db:
-        soon = _soon(db, user_id)
-    with model_session(path) as db:
-        rows = db.exec(select(Task, func.count(TaskAttachment.id))
-            .outerjoin(TaskAttachment, TaskAttachment.task_id == Task.id)
-            .where(Task.user_id == user_id).group_by(Task.id)
-            .order_by(Task.status == 'done', Task.due_date.is_(None), Task.due_date, Task.due_time, Task.id)).all()
-    return [decorate(dict(task.model_dump(), image_count=count), due_soon_hours=soon) for task, count in rows]
+        return list_tasks(db, user_id=user_id)
 
 
 @router.get('/summary')
@@ -113,7 +107,7 @@ def task_events(request: Request, task_id: int, user=Depends(current_user)):
 @router.get('/{task_id:int}/correspondence')
 def task_correspondence(request: Request, task_id: int, offset: int = 0, mode: str = '', user=Depends(current_user)):
     """Locally cached mail around the task's source message. `mode` picks the view: messages (that one email), threads (its
-    conversation) or people (everything with that person); it defaults to the mode the task was created in."""
+    conversation) or people (everything with that person); saved snapshots default to their original scope. Legacy tasks without snapshots show correspondence by person."""
     if offset < 0: raise HTTPException(400, 'Invalid offset')
     if mode not in ('', 'messages', 'threads', 'people'): raise HTTPException(400, 'Unknown mode')
     path = getattr(request.app.state, 'db_path', DEFAULT_DB)
@@ -127,6 +121,8 @@ def task_correspondence(request: Request, task_id: int, offset: int = 0, mode: s
         return json_result({'messages': [], 'total': 0, 'address': '', 'scope': scope, 'next_offset': None})
     with connection(path) as db:
         snapshot_count = db.execute('SELECT COUNT(*) FROM task_source_messages WHERE task_id=?',(task_id,)).fetchone()[0]
+        if not mode and not snapshot_count and scope == 'messages':
+            chosen = 'people'
         if snapshot_count and chosen == scope:
             rows = db.execute('SELECT * FROM task_source_messages WHERE task_id=? ORDER BY internal_date DESC,message_id DESC LIMIT 50 OFFSET ?',
                               (task_id,offset)).fetchall()

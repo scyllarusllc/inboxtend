@@ -403,6 +403,14 @@ class Handler:
                 if result == 'throttled': raise RequestError(429,'Too many attempts; try again in a few minutes')
                 if result == 'invalid': raise RequestError(403,'Current password is incorrect')
                 return self._json(200,{'changed':True})
+            if path == '/api/connectors/gmail/messages/archive' and self.command == 'POST':
+                ids, archived = data.get('ids'), data.get('archived')
+                if (type(archived) is not bool or not isinstance(ids, list) or not 0 < len(ids) <= 1000
+                        or not all(isinstance(mid, str) and 0 < len(mid) <= 200 for mid in ids)):
+                    raise RequestError(400, 'Invalid archive selection')
+                with self._db() as db:
+                    changed = archive.file_selected(db, session['id'], ids, archived)
+                return self._json(200, {'changed': changed})
             if path == '/api/connectors/gmail/messages/read-all' and self.command == 'POST':   # Everything unread that the list currently shows
                 if 'ids' in data:   # One conversation or person: its own messages, whatever else is in the list
                     chosen = data['ids']
