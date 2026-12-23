@@ -1395,16 +1395,12 @@ function setupSearches(username) {
 
 // Local inbox actions. Keep Undo independent of activity and sync notifications.
 const undoPanel = document.getElementById('mail-undo');
-let undoTimer;
 function offerUndo(label, revert) {
-  clearTimeout(undoTimer);
   const button = el('button', 'Undo');
-  undoPanel.replaceChildren(el('span', label), button);
-  undoPanel.hidden = false;
-  undoTimer = setTimeout(() => { undoPanel.hidden = true; }, 15000);
+  button.type = 'button';
+  flyToast(undoPanel, label, 15000, button);
   button.onclick = async () => {
-    clearTimeout(undoTimer);
-    undoPanel.hidden = true;
+    clearToast(undoPanel);
     try {
       await revert();
       currentGroup = null;

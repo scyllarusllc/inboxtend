@@ -33,9 +33,10 @@
   <main id="main" class="page-shell inbox-app">
     <h1 id="page-title" class="sr-only">Inbox</h1>
 
-    <div id="notice" class="notice-banner app-toast" role="status" aria-live="polite"></div>
-
-    <div id="mail-undo" hidden role="status"></div>
+    <div class="toast-stack">
+      <div id="notice" class="notice-banner app-toast" role="status" aria-live="polite"></div>
+      <div id="mail-undo" class="app-toast" role="status"></div>
+    </div>
     <dialog id="shortcut-dialog" aria-labelledby="shortcut-title">
       <form method="dialog"><h2 id="shortcut-title">Keyboard shortcuts</h2><button>Close</button></form>
       <p>J / K · Next / previous message</p><p>/ · Search mail</p>

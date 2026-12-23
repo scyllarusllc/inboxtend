@@ -180,7 +180,7 @@
   .notice-banner:not(:empty)::before { content: "\f05a"; font-family: "Font Awesome 7 Free"; font-weight: 900; @apply mt-px text-indigo-500; }
   .notice-banner.error { @apply border-rose-200 bg-rose-50 text-rose-900; }
   .notice-banner.error:not(:empty)::before { content: "\f071"; @apply text-rose-500; }
-  #notice.app-toast {
+  :is(#notice, #mail-undo).app-toast {
     --glow: #93c5fd;
     position: fixed; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); z-index: 50;
     width: max-content; max-width: min(28rem, calc(100vw - 2.5rem)); margin: 0;
@@ -190,11 +190,11 @@
     box-shadow: inset 0 1px #ffffff12, 0 8px 24px #0f172a36, 0 2px 6px #0f172a1a;
     transform: translateX(-50%);
   }
-  #notice.app-toast.error { --glow: #fda4af; background: linear-gradient(110deg,#881337,#60152e); }
+  :is(#notice, #mail-undo).app-toast.error { --glow: #fda4af; background: linear-gradient(110deg,#881337,#60152e); }
   #notice.app-toast:not(:empty)::before { color: var(--glow); margin: 0; }
   .toast-message { max-height: min(45vh,22rem); overflow-y: auto; overflow-wrap: anywhere; }
   /* The trail tapers behind the moving pill. It disappears while the text rests. */
-  #notice.app-toast::after {
+  :is(#notice, #mail-undo).app-toast::after {
     content: ""; position: absolute; right: 100%; top: calc(50% - 9px); height: 18px; width: min(32vw, 19rem);
     background: linear-gradient(90deg, transparent, var(--glow) 85%, white);
     clip-path: polygon(0 50%,100% 31%,100% 69%); transform-origin: right;
@@ -210,10 +210,10 @@
     clip-path: polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);
   }
   @media (prefers-reduced-motion: no-preference) {
-    #notice.app-toast.arriving { animation: toast-arrive 540ms cubic-bezier(.16,.8,.23,1) both; }
-    #notice.app-toast.departing { animation: toast-depart 420ms cubic-bezier(.65,0,.88,.42) both; }
-    #notice.app-toast.arriving::after, .arriving .toast-star { animation: toast-light 540ms ease-out both; }
-    #notice.app-toast.departing::after, .departing .toast-star { animation: toast-light 420ms ease-in reverse both; }
+    :is(#notice, #mail-undo).app-toast.arriving { animation: toast-arrive 540ms cubic-bezier(.16,.8,.23,1) both; }
+    :is(#notice, #mail-undo).app-toast.departing { animation: toast-depart 420ms cubic-bezier(.65,0,.88,.42) both; }
+    :is(#notice, #mail-undo).app-toast.arriving::after, .arriving .toast-star { animation: toast-light 540ms ease-out both; }
+    :is(#notice, #mail-undo).app-toast.departing::after, .departing .toast-star { animation: toast-light 420ms ease-in reverse both; }
   }
   @keyframes toast-arrive {
     from { transform: translateX(calc(-50vw - 100% - 2rem)); opacity: 0; }
@@ -761,9 +761,15 @@
 #digest-content .digest-summary { white-space: pre-wrap; }
 #digest-content .digest-item { width: 100%; display: grid; gap: .25rem; text-align: left; margin-top: .5rem; overflow-wrap: anywhere; }
 .digest-item span { font-weight: 400; }
-#mail-undo { position: fixed; z-index: 55; bottom: 5rem; left: 50%; transform: translateX(-50%); display: flex;
-  gap: .75rem; align-items: center; background: #1e293b; color: white; border-radius: 1rem; padding: .5rem 1rem; font-size: .875rem; width: max-content; max-width: 95vw; }
-#mail-undo button { color: #4338ca; background: white; padding: .25rem .5rem; }
+.toast-stack {
+  position: fixed; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); z-index: 55;
+  width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: .625rem;
+}
+.toast-stack > .app-toast { position: relative; left: auto; bottom: auto; }
+#mail-undo { display: flex; padding-block: .5rem; font-size: .875rem; }
+#mail-undo:empty { display: none; }
+#mail-undo button { color: #bfdbfe; background: #ffffff12; border-color: #ffffff24; border-radius: 999px; padding: .25rem .7rem; }
+#mail-undo button:hover { color: white; background: #ffffff26; }
 #smart-folder { width: 100%; margin-block: .5rem; font-size: .8rem; }
 .inbox-panel > .mail-tools { flex-wrap: wrap; }
 #filter-toggle { flex-basis: 7rem; white-space: nowrap; }

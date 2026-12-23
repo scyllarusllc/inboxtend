@@ -274,33 +274,40 @@ function iconButton(name,label) {
   button.append(icon(name),document.createTextNode(label));
   return button;
 }
-// Share one timer across early notices and the connected Stimulus controller.
-let noticeDismissTimer;
-function showNotice(banner, message, error = false) {
-  clearTimeout(noticeDismissTimer);
-  banner.classList.toggle('error', error);
-  if (!message || !banner.classList.contains('app-toast')) {
-    banner.textContent = message || '';
-    return;
-  }
-  const text = el('span', message, 'toast-message');
+// Each toast owns its timer so a sync notice cannot cancel an Undo action.
+const toastTimers = new WeakMap();
+function clearToast(banner) {
+  clearTimeout(toastTimers.get(banner));
+  toastTimers.delete(banner);
+  banner.replaceChildren();
+  banner.classList.remove('arriving', 'departing');
+}
+
+function flyToast(banner, message, hold, action) {
+  clearToast(banner);
   const star = el('span', undefined, 'toast-star');
   star.setAttribute('aria-hidden', 'true');
-  banner.replaceChildren(text, star);
-  // Replay both the flight and its light trail when a newer message interrupts.
-  banner.classList.remove('arriving', 'departing');
+  banner.append(el('span', message, 'toast-message'));
+  if (action) banner.append(action);
+  banner.append(star);
   void banner.offsetWidth;
   banner.classList.add('arriving');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const hold = error ? 8000 : 4000;
-  noticeDismissTimer = setTimeout(() => {
-    if (reduced) {
-      banner.replaceChildren();
-      return;
-    }
+  toastTimers.set(banner, setTimeout(() => {
+    if (reduced) return clearToast(banner);
     banner.classList.replace('arriving', 'departing');
-    noticeDismissTimer = setTimeout(() => banner.replaceChildren(), 420);
-  }, hold + (reduced ? 0 : 540));
+    toastTimers.set(banner, setTimeout(() => clearToast(banner), 420));
+  }, hold + (reduced ? 0 : 540)));
+}
+
+function showNotice(banner, message, error = false) {
+  banner.classList.toggle('error', error);
+  if (!message || !banner.classList.contains('app-toast')) {
+    clearToast(banner);
+    banner.textContent = message || '';
+    return;
+  }
+  flyToast(banner, message, error ? 8000 : 4000);
 }
 
 function notify(message, error = false) {
