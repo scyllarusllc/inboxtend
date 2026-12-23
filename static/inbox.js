@@ -446,7 +446,30 @@ async function selectMessage(id) {
   infoPanel.append(messageExtraInfo);
   if (remoteNote) infoPanel.append(remoteNote);
   info.append(infoPanel);
-  bar.prepend(info);
+  const viewControls = body.querySelector('.mail-view-controls');
+  viewControls.id = 'message-view-controls';
+  const viewToggle = el('button');
+  viewToggle.type = 'button';
+  viewToggle.setAttribute('aria-controls', viewControls.id);
+  const viewKey = 'inboxtend-message-controls-collapsed';
+  function showViewControls(visible) {
+    viewControls.hidden = !visible;
+    viewToggle.setAttribute('aria-expanded', String(visible));
+    const label = visible ? 'Hide reading controls' : 'Show reading controls';
+    viewToggle.title = label;
+    viewToggle.setAttribute('aria-label', label);
+  }
+  const sliders = el('i', undefined, 'fa-solid fa-sliders fa-fw');
+  sliders.setAttribute('aria-hidden', 'true');
+  viewToggle.append(sliders);
+  let collapsed = false;
+  try { collapsed = localStorage.getItem(viewKey) === 'true'; } catch (_) { /* Default to expanded. */ }
+  showViewControls(!collapsed);
+  viewToggle.addEventListener('click', () => {
+    showViewControls(viewControls.hidden);
+    try { localStorage.setItem(viewKey, String(viewControls.hidden)); } catch (_) { /* Storage may be unavailable. */ }
+  });
+  bar.prepend(info, viewToggle);
   iconToolbar(bar);
   detail.append(bar);
   if (note) { note.classList.add('read-note'); infoPanel.append(note); }
