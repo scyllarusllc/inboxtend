@@ -837,7 +837,8 @@ async function markGroupRead(ids, mark) {
   try {
     for (const chunk of mailBatches(ids)) {
       const result = await request('/api/connectors/gmail/messages/read-all', 'POST', {ids:chunk});
-      changed.push(...result.changed_ids);
+      // Older servers only report a count. Reload for state and only undo confirmed IDs.
+      if (Array.isArray(result.changed_ids)) changed.push(...result.changed_ids);
       if (result.gmail_error) throw new Error(result.gmail_error);
     }
   } catch (error) {
@@ -845,9 +846,9 @@ async function markGroupRead(ids, mark) {
   } finally {
     for (const id of changed) { updateReadLocally(id,false); settleReadUi(id); }
     undoBatch(changed,true);
-    mark.hidden = changed.length === ids.length;
-    mark.disabled = false;
     await reloadList();
+    mark.hidden = changed.length === ids.length || ids.every(id => readState.get(id) === false);
+    mark.disabled = false;
   }
 }
 // New mail while the page is open: remember which messages the list has shown for this folder and account, and make the
