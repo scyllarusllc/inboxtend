@@ -292,7 +292,7 @@ function notify(message,error=false) {
 
 
 // Resolves once the session (and CSRF token) is known; page scripts await it.
-const sessionReady = request('/api/session').then(session => { csrfToken = session.csrf_token; });
+const sessionReady = request('/api/session').then(session => { csrfToken = session.csrf_token; return session; });
 // Tell the server about actual interaction so scheduled mail sync waits for five quiet minutes.
 let activitySentAt = 0;
 function notePageActivity() {

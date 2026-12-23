@@ -505,7 +505,7 @@ def grouped_inbox(db,user_id,folder,view,search=None,account_id=None):
             key = 'm:' + r['message_id']
         group = groups.setdefault(key,{'id':key,'kind':'thread' if view == 'threads' else 'person','messages':[],'in_folder':False,
                                        'address':r['peer_email'] if view == 'people' else ''})
-        group['messages'].append(dict(_row(r),attachment_count=r['n_att']))
+        group['messages'].append(dict(_row(r), attachment_count=r['n_att'], matches_filter=bool(r['in_folder'] and r['hit'])))
         group['in_folder'] = group['in_folder'] or bool(r['in_folder'] and r['hit'])   # With a search, a hit inside this folder lists the group.
         group['matches'] = group.get('matches',0) + (1 if r['in_folder'] and r['hit'] else 0)
     def who(address, fallback=''):
