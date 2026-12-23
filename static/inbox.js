@@ -642,7 +642,7 @@ window.inboxSearch = (query, wantFolder = 'inbox') => {
 let searchTimer = null;
 function updateFilterCount() {
   const query = searchText.replace(/(^|\s)is:important(?=\s|$)/ig, ' ');
-  const count = [accountFilter, onlyUnread, onlyAttachments, query !== searchText, query.trim()].filter(Boolean).length;
+  const count = [smartFolder.value, accountFilter, onlyUnread, onlyAttachments, query !== searchText, query.trim()].filter(Boolean).length;
   const badge = document.getElementById('active-filter-count');
   badge.hidden = !count;
   badge.textContent = String(count);
@@ -925,7 +925,7 @@ function renderList(data) {
   info.textContent = filtersActive() ? (items.length ? items.length.toLocaleString() + ' ' + (noun === 'person' ? (items.length === 1 ? 'person' : 'people') : noun + (items.length === 1 ? '' : 's')) + ' match.' : 'No matches.') : '';
   if (!items.length) {
     setSelecting(false);
-    list.textContent = filtersActive() ? 'Nothing matches your search.' : (folder === 'sent' ? 'No sent messages found.' : folder === 'archived' ? 'No archived messages.' : 'No inbox messages found.');
+    list.textContent = filtersActive() ? 'Nothing matches your search.' : 'No messages in this folder.';
     return;
   }
   const openKey = data.groups ? (currentGroup && currentGroup.id) : selectedId;
@@ -1645,7 +1645,8 @@ async function init() {
     if (!params.get('message')) history.replaceState(null, '', location.pathname);
   }
   const wanted = new URLSearchParams(location.search).get('message');   // "Open the email" on a task
-  const resume = !wanted && !wantedQuery ? resumePosition() : null;
+  const navigation = performance.getEntriesByType('navigation')[0]?.type;
+  const resume = !wanted && !wantedQuery && ['reload','back_forward'].includes(navigation) ? resumePosition() : null;
   if (wanted) history.replaceState(null, '', location.pathname);
   updateFilterCount();
   refreshGmail(false, wanted ? () => { currentGroup = null; selectMessage(wanted); } : resume)
@@ -1667,7 +1668,7 @@ async function init() {
           gmailSyncProgress.textContent = 'Images ' + state.image_cache.cached.toLocaleString() + '/' + state.image_cache.total.toLocaleString();
         }
       }
-      if (mark !== seen && !state.sync.running) { seen = mark; await refreshGmail(); }
+      if (mark !== seen && !state.sync.running) { seen = mark; await refreshGmail(); loadDigest(); }
     } catch (error) { /* try again next minute */ }
   }, 60000);
 }
