@@ -679,9 +679,13 @@
   .message:not(.unread) .row-top .who { @apply font-medium; }
   .row-sub .topics { @apply ml-0; }
   #inbox-grid .date-heading { @apply -mx-1.5 mb-0 mt-0 rounded-none px-3 py-1 text-[0.65rem] shadow-none; }
-  #inbox-grid #messages .row-wrap .row-read { top: 50%; bottom: auto; right: .5rem; transform: translateY(-50%); opacity: 0; @apply size-7; }
-  #inbox-grid #messages .row-wrap:hover .row-read, #inbox-grid #messages .row-wrap .row-read:focus-visible { opacity: 1; }
-  @media (hover: none) { #inbox-grid #messages .row-wrap .row-read { opacity: 1; } }
+  #inbox-grid #messages .row-wrap .row-read { top: 50%; bottom: auto; right: .4rem; transform: translateY(-50%); @apply size-8 text-indigo-600; }
+  #messages:not(.selecting) .row-wrap:has(.row-read:not([hidden])) > .message { padding-right: 2.8rem; }
+  .message-actions { display: contents; }
+  @container (max-width: 38rem) {
+    #detail > .action-bar { flex-wrap: wrap; }
+    .action-bar .message-info { flex-basis: 100%; }
+  }
   #inbox-grid #messages .row-wrap { position: relative; }
 
   /* ---- The open message: one compact toolbar, with metadata in its subject menu ---- */
@@ -766,23 +770,6 @@
 #inbox-grid .date-heading[data-age="pinned"] { background: #e0e7ff; color: #3730a3; }
 .row-signals { display: flex; flex-wrap: wrap; gap: .25rem; font-size: .7rem; }
 .row-signals span { border-radius: .35rem; padding: .125rem .3rem; color: #4338ca; background: #eef2ff; }
-.row-actions { position: absolute; z-index: 2; right: .2rem; top: .25rem; display: flex; gap: .125rem;
-  background: white; box-shadow: 0 1px 6px #33415522; border-radius: .625rem; }
-.row-actions button { width: 2rem; height: 2rem; border: none; padding: 0; box-shadow: none; font-size: .875rem; }
-.row-actions button:hover { background: #eef2ff; color: #4338ca; }
-.row-actions .row-menu, #messages.selecting .row-actions { display: none; }
-/* Use the browser's default only until the first real pointer event. */
-@media (hover:none), (pointer:coarse) {
-  #messages:not([data-pointer]) { --row-menu: inline-flex; --row-action: none; --row-opacity: 1; --row-events: auto; }
-}
-#messages[data-pointer="touch"] { --row-menu: inline-flex; --row-action: none; --row-opacity: 1; --row-events: auto; }
-#messages .row-actions .row-menu { display: var(--row-menu, none); }
-#messages .row-wrap:not(.actions-open) .row-actions button:not(.row-menu) { display: var(--row-action, inline-flex); }
-#messages .row-wrap:not(:hover,:focus-within) .row-actions {
-  opacity: var(--row-opacity, 0); pointer-events: var(--row-events, none);
-}
-#messages[data-pointer="touch"] .row-actions button { width: 2.5rem; height: 2.5rem; }
-#messages[data-pointer="touch"] .row-actions { max-width: 100%; flex-wrap: wrap; }
 @media (max-width: 1023px) {
   .inbox-app .review-panel { padding-inline: .75rem; min-width: 0; }
   #detail > .action-bar { margin-inline: -.75rem; padding-inline: .5rem; flex-wrap: wrap; }

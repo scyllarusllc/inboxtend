@@ -253,11 +253,7 @@ function updateReadLocally(id, unread) {
     badge.title = group.unread_count ? group.unread_count + ' unread of ' + group.count + ' messages' : group.count + ' messages';
   }
   const mark = row.querySelector('.row-read');
-  if (mark) {
-    mark.hidden = group.unread_count === 0;
-    mark.title = 'Mark ' + group.unread_count + ' unread message(s) from this person as read';
-    mark.setAttribute('aria-label', mark.title);
-  }
+  if (mark) updateGroupReadButton(mark, group);
   if (onlyUnread && !group.unread_count && currentGroup?.id !== group.id && !pendingRead.has(id)) retireRow(row, group.id);
 }
 const retiringRows = new WeakSet();
@@ -489,6 +485,7 @@ async function selectMessage(id, restoring=false) {
   bindMailToggle(viewToggle, viewControls, 'inboxtend-message-controls-collapsed', 'reading controls');
   focusReading(preferFocus);
   bar.prepend(info, viewToggle, focusButton);
+  bar.append(messageActions({...full, ...m}));
   iconToolbar(bar);
   detail.append(bar);
   if (note) { note.classList.add('read-note'); infoPanel.append(note); }
@@ -916,6 +913,9 @@ function renderList(data) {
   } else if (currentGroup) {
     currentGroup = groups.find(g => g.id === currentGroup.id) || null;  // Fresh data for the open group.
   }
+  const actions = detail.querySelector('.message-actions');
+  const opened = messages.find(m => m.id === selectedId);
+  if (actions && opened) actions.replaceWith(messageActions(opened));
   lastData = data;
   const fresh = findFresh(messages);
   showMarkAll(data);
@@ -960,7 +960,7 @@ function renderList(data) {
       button.addEventListener('click', () => { currentGroup = null; selectMessage(m.id); });
       const wrap = el('div', undefined, 'row-wrap');
       wrap.append(button);
-      rowActions(wrap,m);
+      rowSignals(wrap,m);
       addSelection(wrap, [m], m.subject || '(No subject)');
       content.append(wrap);
     }
@@ -996,7 +996,15 @@ function renderList(data) {
       if (onlyUnread && heldReadGroups.has(g.id) && !g.unread_count && currentGroup?.id !== g.id) wrap.classList.add('read-dimmed');
       wrap.append(button);
       addSelection(wrap, g.messages, g.title);
-      rowActions(wrap,g.last,g);
+      rowSignals(wrap,g.last,g);
+      if (folder === 'inbox') {
+        const mark = el('button', undefined, 'row-read');
+        mark.type = 'button';
+        mark.append(icon('check-double'));
+        updateGroupReadButton(mark, g);
+        mark.onclick = () => markGroupRead(groupUnreadIds(g), mark);
+        wrap.append(mark);
+      }
       content.append(wrap);
     }
   }
@@ -1436,7 +1444,7 @@ async function changeMail(id, field, value, label) {
   messageDetails.delete(id);
   offerUndo(label, () => request('/api/inbox/action','POST',{id,field,
     value:field === 'snooze_until' && result.previous <= Date.now()/1000 ? 0 : result.previous}));
-  currentGroup = null;
+  if (field === 'snooze_until') currentGroup = null;
   await reloadList();
 }
 const snoozeDialog = document.getElementById('snooze-dialog');
@@ -1458,17 +1466,20 @@ function snooze(m) {
   snoozeDialog.returnValue = '';
   snoozeDialog.showModal();
 }
-// A touchscreen can be the primary pointer even while a mouse is in use.
-function trackListPointer(event) {
-  if (event.pointerType === 'mouse' || event.pointerType === 'touch') {
-    if (list.dataset.pointer !== event.pointerType) list.dataset.pointer = event.pointerType;
-  }
+function groupUnreadIds(group) {
+  return group.messages.filter(m => m.matches_filter !== false && m.direction !== 'sent' &&
+    (readState.get(m.id) ?? m.unread)).map(m => m.id);
 }
-list.addEventListener('pointerover', trackListPointer);
-list.addEventListener('pointermove', trackListPointer);
+function updateGroupReadButton(button, group) {
+  const count = groupUnreadIds(group).length;
+  button.hidden = !count;
+  button.title = 'Mark all as read · ' + count + ' matching ' + (count === 1 ? 'message' : 'messages') +
+    (group.kind === 'person' ? ' from this person' : ' in this conversation');
+  button.setAttribute('aria-label', button.title);
+}
 
-function rowActions(wrap, m, group=null) {
-  const tools = el('div', undefined, 'row-actions');
+function messageActions(m) {
+  const tools = el('span', undefined, 'message-actions');
   const add = (symbol, title, action) => {
     const button = el('button');
     button.type = 'button';
@@ -1485,18 +1496,10 @@ function rowActions(wrap, m, group=null) {
     tools.append(button);
     return button;
   };
-  const menu = add('ellipsis','Message actions',() => {
-    const expanded = wrap.classList.toggle('actions-open');
-    menu.setAttribute('aria-expanded', String(expanded));
-  });
-  menu.className = 'row-menu';
-  menu.setAttribute('aria-expanded','false');
-  if (folder !== 'sent' && folder !== 'archived') {
+  if (folder !== 'sent' && folder !== 'archived' && m.direction !== 'sent' && !m.archived) {
     add('thumbtack',m.pinned ? 'Unpin message' : 'Pin message',
       () => changeMail(m.id,'pinned',Number(!m.pinned),m.pinned ? 'Unpinned' : 'Pinned'));
     add('clock',m.snooze_until > Date.now()/1000 ? 'Return to inbox' : 'Snooze message', () => snooze(m));
-    add(m.unread ? 'envelope-open' : 'envelope',m.unread ? 'Mark read' : 'Mark unread',
-      async () => { await setRead(m.id,m.unread); await reloadList(); });
     if (!m.important) add('box-archive','Archive this message locally',async () => {
       const result = await request('/api/connectors/gmail/messages/archive','POST',{ids:[m.id],archived:true,include_ids:true});
       undoBatch(result.changed_ids,false,true);
@@ -1504,14 +1507,12 @@ function rowActions(wrap, m, group=null) {
       await reloadList();
     });
   }
+  if (m.linked_task) add('list-check','Open linked task', () => location.assign('/user/task/' + m.linked_task.id));
+  return tools;
+}
+
+function rowSignals(wrap, m, group=null) {
   const task = m.linked_task || group?.messages.find(item => item.linked_task)?.linked_task;
-  add('list-check',task ? 'Open linked task' : 'Create task',async () => {
-    if (task) return location.assign('/user/task/' + task.id);
-    currentGroup = group;
-    await selectMessage(m.id);
-    if (selectedId === m.id) await showProposal(m.id);
-  });
-  wrap.append(tools);
   const tags = el('div',undefined,'row-signals');
   if (m.pinned) tags.append(el('span','Pinned'));
   if (m.snooze_until > Date.now()/1000) tags.append(el('span',new Date(m.snooze_until*1000).toLocaleString()));
