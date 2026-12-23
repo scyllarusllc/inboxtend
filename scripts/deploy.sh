@@ -34,9 +34,15 @@ fi
 (cd "$SRC" && npm run build:css && node scripts/check_css.mjs)
 [ "${1:-}" = "--dry-run" ] && { echo "Dry run: nothing restarted."; exit 0; }
 
-echo "== 3/5 Saving the database to $SRC/.data/backups (keeping the newest one)"
+# Fail before touching backups when the host service is inaccessible.
+load_state="$(systemctl show --property=LoadState --value "$UNIT")" || {
+  echo "Cannot reach systemd for $UNIT. No backups changed or services restarted." >&2
+  exit 1
+}
+[ "$load_state" = loaded ] || { echo "$UNIT is not loaded ($load_state)." >&2; exit 1; }
+
+echo "== 3/5 Saving the database to $SRC/.data/backups"
 mkdir -p "$SRC/.data/backups"
-ls -1t "$SRC"/.data/backups/tasks-pre-deploy-*.sqlite3 2>/dev/null | tail -n +2 | xargs -r rm -f || true
 if [ -f "$DB" ]; then
   need_kb=$(( ($(stat -c %s "$DB") * 12 / 10) / 1024 + 20480 )); free_kb=$(df -Pk "$SRC/.data" | awk 'NR==2{print $4}')
   [ "$free_kb" -gt "$need_kb" ] || { echo "Not enough disk space for a database backup ($((free_kb/1024)) MB free, $((need_kb/1024)) MB needed). Nothing was changed." >&2; exit 1; }
@@ -46,6 +52,8 @@ if [ -f "$DB" ]; then
 import sqlite3, sys, os
 src = sqlite3.connect('file:%s?mode=ro' % sys.argv[1], uri=True); dst = sqlite3.connect(sys.argv[2])
 with dst: src.backup(dst)
+if dst.execute("PRAGMA quick_check").fetchone() != ("ok",):
+    sys.exit("Backup integrity check failed")
 dst.close(); src.close(); os.chmod(sys.argv[2], 0o600)
 PYEOF
   trap - ERR
@@ -57,7 +65,17 @@ systemctl restart "$UNIT"
 
 echo "== 5/5 Waiting for it to answer"
 healthy() { curl -fsS --max-time 3 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; }
-for _ in $(seq 1 30); do systemctl is-active --quiet "$UNIT" && healthy && { echo "Deployed $STAMP: $UNIT is healthy on port $PORT."; exit 0; }; sleep 1; done
+for _ in $(seq 1 30); do
+  if systemctl is-active --quiet "$UNIT" && healthy; then
+    # Keep the latest two snapshots. Never prune after a failed backup or restart.
+    if [ -n "${OUT:-}" ]; then
+      ls -1t "$SRC"/.data/backups/tasks-pre-deploy-*.sqlite3 | tail -n +3 | xargs -r rm -f || true
+    fi
+    echo "Deployed $STAMP: $UNIT is healthy on port $PORT."
+    exit 0
+  fi
+  sleep 1
+done
 echo "$UNIT did not come up healthy. Last log lines:" >&2
 journalctl -u "$UNIT" -n 15 --no-pager >&2 || true
 echo "Undo the last change with git (git revert / git checkout) and run this script again." >&2
