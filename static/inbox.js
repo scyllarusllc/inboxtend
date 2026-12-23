@@ -1458,6 +1458,15 @@ function snooze(m) {
   snoozeDialog.returnValue = '';
   snoozeDialog.showModal();
 }
+// A touchscreen can be the primary pointer even while a mouse is in use.
+function trackListPointer(event) {
+  if (event.pointerType === 'mouse' || event.pointerType === 'touch') {
+    if (list.dataset.pointer !== event.pointerType) list.dataset.pointer = event.pointerType;
+  }
+}
+list.addEventListener('pointerover', trackListPointer);
+list.addEventListener('pointermove', trackListPointer);
+
 function rowActions(wrap, m, group=null) {
   const tools = el('div', undefined, 'row-actions');
   const add = (symbol, title, action) => {
