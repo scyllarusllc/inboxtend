@@ -3,6 +3,25 @@
 
     <div id="notice" class="notice-banner app-toast" role="status" aria-live="polite"></div>
 
+    <div id="mail-undo" hidden role="status"></div>
+    <dialog id="shortcut-dialog" aria-labelledby="shortcut-title">
+      <form method="dialog"><h2 id="shortcut-title">Keyboard shortcuts</h2><button>Close</button></form>
+      <p>J / K · Next / previous message</p><p>/ · Search mail</p>
+      <p>Esc · Exit focus mode or close dialog</p><p>? · Show shortcuts</p>
+      <p>← / → · Resize the focused divider</p>
+    </dialog>
+    <dialog id="snooze-dialog" aria-labelledby="snooze-title">
+      <h2 id="snooze-title">Return to inbox</h2>
+      <form method="dialog"><button value="tomorrow">Tomorrow at 9</button><button value="week">In a week at 9</button></form>
+      <form method="dialog"><label>Device time <input type="datetime-local" required id="wake-time"></label>
+        <button value="custom">Snooze</button><button value="" formnovalidate>Cancel</button></form>
+    </dialog>
+    <dialog id="digest-dialog" aria-labelledby="digest-title">
+      <form method="dialog"><h2 id="digest-title">Daily review</h2><button>Close</button></form>
+      <p class="meta">Local suggestions from all inboxes. Check dates and actions before following up.</p>
+      <label id="daily-opt-in" hidden><input type="checkbox" id="ai-daily"> Send up to 20 subjects, suggested actions and dates to my configured AI provider for a daily summary when I open Inbox.</label>
+      <div id="digest-content"></div>
+    </dialog>
     <section id="inbox-workspace" class="workspace-section" aria-labelledby="inbox-heading">
       <h2 id="inbox-heading" class="sr-only">Gmail</h2>
       <p id="gmail-counts" class="sr-only" role="status"></p>
@@ -14,11 +33,19 @@
             <i class="fa-solid fa-sliders fa-fw" aria-hidden="true"></i> Mail filters
             <span id="active-filter-count" hidden></span>
           </button>
+          <button type="button" id="digest-button" title="Daily review">Today</button>
+          <button type="button" id="shortcuts" aria-label="Keyboard shortcuts">?</button>
           <button type="button" id="bulk-toggle">Select</button>
           </div>
           <div id="mail-controls">
             <div class="list-head"><div class="folder-tabs" role="group" aria-label="Folder"><button id="folder-inbox" type="button" aria-pressed="true">Inbox</button><button id="folder-sent" type="button" aria-pressed="false">Sent</button><button id="folder-archived" type="button" aria-pressed="false">Archived</button></div></div>
             <div class="folder-tabs view-tabs" role="group" aria-label="Group mail by"><button id="view-people" type="button" aria-pressed="true" title="One row per person you correspond with: the sender of mail you received, the recipient of mail you sent">People</button><button id="view-threads" type="button" aria-pressed="false" title="One row per conversation">Conversations</button><button id="view-messages" type="button" aria-pressed="false" title="One row per message">Messages</button></div>
+            <select id="smart-folder" aria-label="Smart folder">
+              <option value="">Smart folders</option>
+              <option value="pinned">Pinned</option><option value="snoozed">Snoozed</option>
+              <option value="bills">Bills</option><option value="orders">Orders</option>
+              <option value="codes">Verification codes</option><option value="subscriptions">Subscriptions</option>
+            </select>
             <label id="account-filter-label" class="account-filter" hidden><span class="sr-only">Show mail from</span><select id="account-filter" aria-label="Show mail from"></select></label>
             <div class="search-box">
               <div class="relative"><i class="fa-solid fa-magnifying-glass pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true"></i><input id="mail-search" class="pl-9" type="search" placeholder="Search mail…" aria-label="Search mail" maxlength="200" autocomplete="off" spellcheck="false" title="Words match subject, people and text. Operators: from:  to:  subject:&quot;a phrase&quot;  is:unread  has:attachment. Press / to search."></div>

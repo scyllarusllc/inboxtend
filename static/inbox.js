@@ -281,7 +281,7 @@ function settleReadUi(id) {
   if (row) retireRow(row, group.id);
 }
 // Update the current row immediately; a failed save restores its previous state.
-async function setRead(id, markRead) {
+async function setRead(id, markRead, undoable=true) {
   if (pendingRead.has(id)) return pendingRead.get(id);
   const before = readState.get(id) ?? messages.find(m => m.id === id)?.unread ?? !markRead;
   const version = (readVersion.get(id) || 0) + 1;
@@ -295,6 +295,7 @@ async function setRead(id, markRead) {
       pendingRead.delete(id);
       updateReadLocally(id, result.unread);
       settleReadUi(id);
+      if (undoable && before !== result.unread) offerUndo(markRead ? 'Marked read' : 'Marked unread', () => setRead(id,!before,false));
     }
     request('/api/connectors/gmail/status').then(state => { const own = accountFilter ? (state.accounts || []).find(a => String(a.id) === accountFilter) : null; showCounts(own ? own.counts : state.counts); }).catch(() => {});
     return result.unread;
@@ -306,7 +307,7 @@ async function setRead(id, markRead) {
     throw error;
   }
 }
-async function selectMessage(id) {
+async function selectMessage(id, restoring=false) {
   selectedId = id;
   clearWebsiteLink();
   detail.closest('.review-panel').scrollTop = 0;
@@ -517,8 +518,8 @@ async function selectMessage(id) {
     detail.append(choices);
   }
   // Opening a message marks it read. Shown as read at once; put back if the request fails.
-  if (full.unread && userSettings.mark_read_on_open && full.direction !== 'sent')
-    setRead(id, true).catch(error => notify('Could not mark the message as read: ' + error.message, true));
+  if (!restoring && full.unread && userSettings.mark_read_on_open && full.direction !== 'sent')
+    setRead(id, true, false).catch(error => notify('Could not mark the message as read: ' + error.message, true));
   paintRead();
   if (userSettings.ai_enabled) {
     const ai = el('details', undefined, 'ai-details');
@@ -688,6 +689,7 @@ for (const [id, set] of [['filter-unread', v => { onlyUnread = v; try { localSto
 }
 const viewButtons = {threads: document.getElementById('view-threads'), messages: document.getElementById('view-messages'), people: document.getElementById('view-people')};
 function showViewState() {
+  smartFolder.value = ['inbox','sent','archived'].includes(folder) ? '' : folder;
   folderArchived.setAttribute('aria-pressed', String(folder === 'archived'));
   bulkToggle.hidden = folder === 'sent';
   setSelecting(false);
@@ -809,6 +811,7 @@ markAllButton.addEventListener('click', async () => {
     const body = {folder, q: searchText.trim(), unread: onlyUnread, attachments: onlyAttachments};
     if (accountFilter) body.account_id = Number(accountFilter);
     const result = await request('/api/connectors/gmail/messages/read-all', 'POST', body);
+    undoBatch(result.changed_ids,true);
     if (result.gmail_error) notify('Marked as read here, but a mail server was not fully updated: ' + result.gmail_error, true);
     else notify(result.marked + ' message(s) marked as read' + (result.gmail_changed || result.imap_changed ? ' (also on the mail server).' : '.'));
     await refreshGmail();
@@ -836,6 +839,7 @@ async function markGroupRead(ids, mark) {
   for (const id of ids) { pendingRead.set(id, false); updateReadLocally(id, false); }
   try {
     const result = await request('/api/connectors/gmail/messages/read-all', 'POST', {ids});
+    undoBatch(result.changed_ids,true);
     if (result.gmail_error) notify('Marked as read here, but a mail server was not fully updated: ' + result.gmail_error, true);
     else notify(result.marked + ' message(s) marked as read' + (result.gmail_changed || result.imap_changed ? ' (also on the mail server).' : '.'));
     for (const id of ids) { pendingRead.delete(id); settleReadUi(id); }
@@ -870,6 +874,7 @@ function findFresh(all) {
   return new Set(recent.keys());
 }
 function renderList(data) {
+  scheduleWake(data.next_wake);
   renderedQuery = listUrl();
   bulkToggle.disabled = false;
   if (data.counts) showCounts(data.counts);
@@ -926,10 +931,10 @@ function renderList(data) {
   if (openAt >= listLimit) listLimit = Math.ceil((openAt + 1) / PAGE) * PAGE;   // Never hide the row that is open.
   const shown = items.slice(0, listLimit);
   // Rows are newest first, so each age forms one block; a coloured heading opens it.
-  const ageOfItem = x => ageOf(data.groups ? x.last.internal_date : x.internal_date);
-  const perAge = {today: 0, yesterday: 0, earlier: 0};
+  const ageOfItem = x => x.pinned ? 'pinned' : ageOf(data.groups ? x.last.internal_date : x.internal_date);
+  const perAge = {pinned:0, today: 0, yesterday: 0, earlier: 0};
   for (const x of items) perAge[ageOfItem(x)]++;
-  const AGE_LABEL = {today: 'Today', yesterday: 'Yesterday', earlier: 'Earlier'};
+  const AGE_LABEL = {pinned:'Pinned', today: 'Today', yesterday: 'Yesterday', earlier: 'Earlier'};
   let blockAge = null;
   const openBlock = (age, button) => {
     if (age !== blockAge) {
@@ -953,6 +958,7 @@ function renderList(data) {
       button.addEventListener('click', () => { currentGroup = null; selectMessage(m.id); });
       const wrap = el('div', undefined, 'row-wrap');
       wrap.append(button);
+      rowActions(wrap,m);
       addSelection(wrap, [m], m.subject || '(No subject)');
       content.append(wrap);
     }
@@ -988,16 +994,7 @@ function renderList(data) {
       if (onlyUnread && heldReadGroups.has(g.id) && !g.unread_count && currentGroup?.id !== g.id) wrap.classList.add('read-dimmed');
       wrap.append(button);
       addSelection(wrap, g.messages, g.title);
-      const unreadIds = g.messages.filter(m => m.unread).map(m => m.id);
-      if (folder === 'inbox' && unreadIds.length) {   // The tick marks only this row's unread messages as read.
-        const mark = el('button', undefined, 'row-read');
-        mark.type = 'button';
-        mark.title = 'Mark ' + unreadIds.length + ' unread message(s) from ' + (g.kind === 'person' ? 'this person' : 'this conversation') + ' as read';
-        mark.setAttribute('aria-label', mark.title);
-        mark.append(icon('check-double'));
-        mark.addEventListener('click', () => markGroupRead(unreadIds, mark));
-        wrap.append(mark);
-      }
+      rowActions(wrap,g.last,g);
       content.append(wrap);
     }
   }
@@ -1304,17 +1301,20 @@ async function applyBulk(read) {
   busy = true;
   updateBulk();
   let changed = 0;
+  const changedIds = [];
   try {
     for (let i = 0; i < ids.length; i += 1000) {
       const chunk = ids.slice(i, i + 1000);
       const result = await request('/api/connectors/gmail/messages/' + (read ? 'read-all' : 'archive'),
-        'POST', read ? {ids:chunk} : {ids:chunk, archived});
+        'POST', read ? {ids:chunk} : {ids:chunk, archived, include_ids:true});
+      changedIds.push(...(result.changed_ids || []));
       changed += read ? result.marked : result.changed;
       if (result.gmail_error) throw new Error(result.gmail_error);
     }
     notify(changed + (read ? ' marked as read.' : archived ? ' archived locally. Important mail stays in Inbox.' : ' restored.'));
   } catch (error) { notify(changed + ' updated. ' + error.message, true); }
   finally {
+    undoBatch(changedIds,read,archived);
     busy = false;
     setSelecting(false);
     clearHeldReadGroups();
@@ -1335,7 +1335,7 @@ function setupSearches(username) {
   try {
     const entries = JSON.parse(localStorage.getItem(key));
     if (Array.isArray(entries)) saved = entries.filter(item => item && typeof item.name === 'string' &&
-      typeof item.query === 'string' && ['inbox','sent','archived'].includes(item.folder) &&
+      typeof item.query === 'string' && ['inbox','sent','archived',...Array.from(smartFolder.options,o=>o.value)].includes(item.folder) &&
       ['messages','people','threads'].includes(item.view));
   } catch (_) {}
   function draw() {
@@ -1383,10 +1383,230 @@ function setupSearches(username) {
   };
 }
 
+// Local inbox actions. Keep Undo independent of activity and sync notifications.
+const undoPanel = document.getElementById('mail-undo');
+let undoTimer;
+function offerUndo(label, revert) {
+  clearTimeout(undoTimer);
+  const button = el('button', 'Undo');
+  undoPanel.replaceChildren(el('span', label), button);
+  undoPanel.hidden = false;
+  undoTimer = setTimeout(() => { undoPanel.hidden = true; }, 15000);
+  button.onclick = async () => {
+    clearTimeout(undoTimer);
+    undoPanel.hidden = true;
+    try {
+      await revert();
+      currentGroup = null;
+      clearHeldReadGroups();
+      await reloadList();
+    } catch (e) { notify(e.message, true); }
+  };
+}
+function undoBatch(ids, read, archived) {
+  if (!ids?.length) return;
+  const label = read ? ' marked read' : archived ? ' archived' : ' restored';
+  offerUndo(ids.length + label, async () => {
+    for (let start = 0; start < ids.length; start += 1000) {
+      const chunk = ids.slice(start, start + 1000);
+      const result = await request('/api/connectors/gmail/messages/' + (read ? 'read-all' : 'archive'),
+        'POST', read ? {ids:chunk, unread:true} : {ids:chunk, archived:!archived});
+      if (result.gmail_error) notify(result.gmail_error, true);
+    }
+  });
+}
+async function changeMail(id, field, value, label) {
+  const result = await request('/api/inbox/action','POST',{id,field,value});
+  messageDetails.delete(id);
+  offerUndo(label, () => request('/api/inbox/action','POST',{id,field,
+    value:field === 'snooze_until' && result.previous <= Date.now()/1000 ? 0 : result.previous}));
+  currentGroup = null;
+  await reloadList();
+}
+const snoozeDialog = document.getElementById('snooze-dialog');
+const wakeTime = document.getElementById('wake-time');
+function snooze(m) {
+  if (m.snooze_until > Date.now()/1000) return changeMail(m.id,'snooze_until',0,'Returned to inbox');
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate()+1);
+  tomorrow.setHours(9,0,0,0);
+  wakeTime.value = new Date(tomorrow.getTime()-tomorrow.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  snoozeDialog.onclose = () => {
+    const choice = snoozeDialog.returnValue;
+    if (!choice) return;
+    const at = choice === 'custom' ? new Date(wakeTime.value) : new Date(tomorrow);
+    if (choice === 'week') at.setDate(at.getDate()+6);
+    changeMail(m.id,'snooze_until',Math.floor(at.getTime()/1000),'Snoozed until ' + at.toLocaleString())
+      .catch(e => notify(e.message,true));
+  };
+  snoozeDialog.returnValue = '';
+  snoozeDialog.showModal();
+}
+function rowActions(wrap, m, group=null) {
+  const tools = el('div', undefined, 'row-actions');
+  const add = (symbol, title, action) => {
+    const button = el('button');
+    button.type = 'button';
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    const glyph = el('i',undefined,'fa-solid fa-' + symbol + ' fa-fw');
+    glyph.setAttribute('aria-hidden','true');
+    button.append(glyph);
+    button.onclick = async () => {
+      button.disabled = true;
+      try { await action(); } catch (e) { notify(e.message,true); }
+      finally { button.disabled = false; }
+    };
+    tools.append(button);
+    return button;
+  };
+  const menu = add('ellipsis','Message actions',() => {
+    const expanded = wrap.classList.toggle('actions-open');
+    menu.setAttribute('aria-expanded', String(expanded));
+  });
+  menu.className = 'row-menu';
+  menu.setAttribute('aria-expanded','false');
+  if (folder !== 'sent' && folder !== 'archived') {
+    add('thumbtack',m.pinned ? 'Unpin message' : 'Pin message',
+      () => changeMail(m.id,'pinned',Number(!m.pinned),m.pinned ? 'Unpinned' : 'Pinned'));
+    add('clock',m.snooze_until > Date.now()/1000 ? 'Return to inbox' : 'Snooze message', () => snooze(m));
+    add(m.unread ? 'envelope-open' : 'envelope',m.unread ? 'Mark read' : 'Mark unread',
+      async () => { await setRead(m.id,m.unread); await reloadList(); });
+    if (!m.important) add('box-archive','Archive this message locally',async () => {
+      const result = await request('/api/connectors/gmail/messages/archive','POST',{ids:[m.id],archived:true,include_ids:true});
+      undoBatch(result.changed_ids,false,true);
+      currentGroup = null;
+      await reloadList();
+    });
+  }
+  add('list-check',m.linked_task ? 'Open linked task' : 'Create task',async () => {
+    if (m.linked_task) return location.assign('/user/task/' + m.linked_task.id);
+    currentGroup = group;
+    await selectMessage(m.id);
+    if (selectedId === m.id) await showProposal(m.id);
+  });
+  wrap.append(tools);
+  const tags = el('div',undefined,'row-signals');
+  if (m.pinned) tags.append(el('span','Pinned'));
+  if (m.snooze_until > Date.now()/1000) tags.append(el('span',new Date(m.snooze_until*1000).toLocaleString()));
+  if (m.hint?.reply) tags.append(el('span','Reply?'));
+  if (m.hint?.deadline) tags.append(el('span','Due ' + m.hint.deadline));
+  if (m.linked_task) tags.append(el('span','Task · ' + m.linked_task.status.replace('_',' ')));
+  if (tags.childElementCount) wrap.querySelector('.message').append(tags);
+}
+const smartFolder = document.getElementById('smart-folder');
+smartFolder.onchange = () => chooseFolder(smartFolder.value || 'inbox');
+let wakeTimer;
+function scheduleWake(unix) {
+  clearTimeout(wakeTimer);
+  if (!unix) return;
+  const delay = unix*1000 - Date.now() + 500;
+  wakeTimer = setTimeout(() => {
+    if (delay > 2e9) return scheduleWake(unix);
+    notify('Snoozed mail is back in your inbox.');
+    reloadList();
+    loadDigest();
+  }, Math.max(1000,Math.min(delay,2e9)));
+}
+
+const helpDialog = document.getElementById('shortcut-dialog');
+document.getElementById('shortcuts').onclick = () => helpDialog.showModal();
+document.addEventListener('keydown', e => {
+  if (e.key !== '?' || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.target.isContentEditable ||
+      e.target.closest?.('input,textarea,select,dialog') || document.querySelector('dialog[open]')) return;
+  e.preventDefault();
+  helpDialog.showModal();
+});
+
+let userKey, digestDay, digestRun = 0;
+const digestDialog = document.getElementById('digest-dialog');
+const digestButton = document.getElementById('digest-button');
+const digestContent = document.getElementById('digest-content');
+const aiDaily = document.getElementById('ai-daily');
+function dateAtHome() {
+  return new Intl.DateTimeFormat('sv-SE',{timeZone:userSettings.timezone}).format(new Date());
+}
+async function loadDigest() {
+  const run = ++digestRun;
+  try {
+    const report = await request('/api/inbox/digest','POST',{});
+    if (run !== digestRun) return;
+    digestDay = report.date;
+    digestButton.textContent = 'Today · ' + report.total;
+    digestContent.replaceChildren(el('p',report.date + ' · ' + report.replies + ' possible replies · ' + report.due + ' due or overdue'));
+    const summary = el('p',undefined,'digest-summary');
+    digestContent.append(summary);
+    if (!report.total) digestContent.append(el('p','No pending actions detected.'));
+    for (const item of report.items) {
+      const button = el('button',undefined,'digest-item');
+      button.append(el('strong',item.subject || '(No subject)'),el('span',[item.deadline,item.action || 'Review message'].filter(Boolean).join(' · ')));
+      button.onclick = () => { digestDialog.close(); currentGroup = null; selectMessage(item.id); };
+      digestContent.append(button);
+    }
+    if (report.total > report.items.length) digestContent.append(el('p','Showing the first 20 suggestions.'));
+    if (!aiDaily.checked || !userSettings.ai_enabled || !report.total) return;
+    const cacheKey = userKey + ':summary';
+    let cached;
+    try { cached = JSON.parse(sessionStorage.getItem(cacheKey)); } catch (_) {}
+    if (cached?.date === digestDay) { summary.textContent = cached.text; return; }
+    summary.textContent = 'Preparing AI summary…';
+    const result = await request('/api/inbox/digest','POST',{ai:true});
+    if (run !== digestRun) return;
+    summary.textContent = result.summary || '';
+    sessionStorage.setItem(cacheKey,JSON.stringify({date:report.date,text:summary.textContent}));
+  } catch (error) {
+    if (run === digestRun) digestContent.append(el('p',error.message,'error'));
+  }
+}
+digestButton.onclick = () => { digestDialog.showModal(); loadDigest(); };
+aiDaily.onchange = () => {
+  try { localStorage.setItem(userKey + ':ai-daily',String(aiDaily.checked)); } catch (_) {}
+  loadDigest();
+};
+
+// Keep the last visible row and reading offset private to this tab and signed-in user.
+function savePosition() {
+  if (!userKey || !lastData) return;
+  const state = {folder,view,query:searchText,account:accountFilter,unread:onlyUnread,attachments:onlyAttachments,
+    id:selectedId, listTop:list.closest('.inbox-panel').scrollTop, readingTop:detail.closest('.review-panel').scrollTop};
+  try { sessionStorage.setItem(userKey + ':position',JSON.stringify(state)); } catch (_) {}
+}
+window.addEventListener('pagehide',savePosition);
+function resumePosition() {
+  let state;
+  try { state = JSON.parse(sessionStorage.getItem(userKey + ':position')); } catch (_) {}
+  if (!state || state.account !== accountFilter || !['messages','people','threads'].includes(state.view) ||
+      !['inbox','sent','archived',...Array.from(smartFolder.options,o=>o.value)].includes(state.folder)) return;
+  view = state.view;
+  folder = state.folder;
+  onlyAttachments = !!state.attachments;
+  onlyUnread = !!state.unread;
+  searchBox.value = searchText = state.query || '';
+  document.getElementById('filter-attachments').setAttribute('aria-pressed',String(onlyAttachments));
+  document.getElementById('filter-unread').setAttribute('aria-pressed',String(onlyUnread));
+  folderInbox.setAttribute('aria-pressed',String(folder === 'inbox'));
+  folderSent.setAttribute('aria-pressed',String(folder === 'sent'));
+  showViewState();
+  return async () => {
+    if (state.id && messages.some(m => m.id === state.id)) {
+      currentGroup = groups.find(g=>g.messages.some(m=>m.id===state.id)) || null;
+      await selectMessage(state.id, true);
+      if (selectedId !== state.id) return;
+      detail.closest('.review-panel').scrollTop = state.readingTop;
+    }
+    list.closest('.inbox-panel').scrollTop = state.listTop;
+  };
+}
+
 async function init() {
   try { await sessionReady; } catch (error) { notify('Could not load session: ' + error.message, true); return; }
   await settingsReady;
-  setupSearches((await sessionReady).user?.username);
+  const username = (await sessionReady).user?.username;
+  setupSearches(username);
+  userKey = 'inboxtend:' + username;
+  document.getElementById('daily-opt-in').hidden = !userSettings.ai_enabled;
+  try { aiDaily.checked = userSettings.ai_enabled && localStorage.getItem(userKey + ':ai-daily') === 'true'; } catch (_) {}
+  loadDigest();
   if (userSettings.websites_enabled) document.getElementById('review-caption').textContent = 'AI guesses may be wrong';
   view = ['people', 'threads', 'messages'].includes(userSettings.inbox_view) ? userSettings.inbox_view : 'people';
   document.getElementById('filter-unread').setAttribute('aria-pressed', String(onlyUnread));
@@ -1400,14 +1620,16 @@ async function init() {
     if (!params.get('message')) history.replaceState(null, '', location.pathname);
   }
   const wanted = new URLSearchParams(location.search).get('message');   // "Open the email" on a task
+  const resume = !wanted && !wantedQuery ? resumePosition() : null;
   if (wanted) history.replaceState(null, '', location.pathname);
   updateFilterCount();
-  refreshGmail(false, wanted ? () => { currentGroup = null; selectMessage(wanted); } : null)
+  refreshGmail(false, wanted ? () => { currentGroup = null; selectMessage(wanted); } : resume)
     .catch(error => { gmailStatus.textContent = error.message; if (!lastData) list.textContent = ''; });
   // The server syncs on a timer. While this page is open and visible, look once a minute and redraw only if mail was synced.
   let seen = null, seenImages = null;
   setInterval(async () => {
     if (document.hidden) return;
+    if (digestDay !== dateAtHome()) loadDigest();
     try {
       const state = await request('/api/connectors/gmail/status');
       const mark = state.connected ? String(state.last_sync) : null;
