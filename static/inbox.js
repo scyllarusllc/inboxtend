@@ -669,6 +669,7 @@ searchBox.addEventListener('keydown', event => {
   if (event.key === 'Escape') { searchBox.value = ''; searchText = ''; clearTimeout(searchTimer); reloadList(); searchBox.blur(); }
 });
 document.addEventListener('keydown', event => {   // "/" jumps to the search box, like Gmail.
+  if (document.querySelector('dialog[open]')) return;
   const typing = event.target.isContentEditable || /^(input|textarea|select)$/i.test((event.target && event.target.tagName) || '');
   if (event.key === '/' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); setFiltersOpen(true); searchBox.focus(); }
 });
@@ -835,20 +836,21 @@ function groupHeading(text, items) {
 async function markGroupRead(ids, mark) {
   mark.disabled = true;
   mark.hidden = true;
-  const before = new Map(ids.map(id => [id, readState.get(id) ?? messages.find(m => m.id === id)?.unread ?? true]));
-  for (const id of ids) { pendingRead.set(id, false); updateReadLocally(id, false); }
+  const changed = [];
   try {
-    const result = await request('/api/connectors/gmail/messages/read-all', 'POST', {ids});
-    undoBatch(result.changed_ids,true);
-    if (result.gmail_error) notify('Marked as read here, but a mail server was not fully updated: ' + result.gmail_error, true);
-    else notify(result.marked + ' message(s) marked as read' + (result.gmail_changed || result.imap_changed ? ' (also on the mail server).' : '.'));
-    for (const id of ids) { pendingRead.delete(id); settleReadUi(id); }
-    request('/api/connectors/gmail/status').then(state => { const own = accountFilter ? (state.accounts || []).find(a => String(a.id) === accountFilter) : null; showCounts(own ? own.counts : state.counts); }).catch(() => {});
+    for (const chunk of mailBatches(ids)) {
+      const result = await request('/api/connectors/gmail/messages/read-all', 'POST', {ids:chunk});
+      changed.push(...result.changed_ids);
+      if (result.gmail_error) throw new Error(result.gmail_error);
+    }
   } catch (error) {
-    for (const [id, unread] of before) { pendingRead.delete(id); updateReadLocally(id, unread); }
-    mark.hidden = false;
+    notify('Could not finish updating read flags: ' + error.message, true);
+  } finally {
+    for (const id of changed) { updateReadLocally(id,false); settleReadUi(id); }
+    undoBatch(changed,true);
+    mark.hidden = changed.length === ids.length;
     mark.disabled = false;
-    notify('Could not mark messages as read: ' + error.message, true);
+    await reloadList();
   }
 }
 // New mail while the page is open: remember which messages the list has shown for this folder and account, and make the
@@ -891,15 +893,15 @@ function renderList(data) {
   if (data.groups && onlyUnread) {
     const visible = new Set(groups.map(g => g.id));
     for (const [id, group] of heldReadGroups) if (!visible.has(id)) groups.push(group);
-    groups.sort((a, b) => b.last.internal_date - a.last.internal_date);
+    groups.sort((a, b) => Number(!!b.pinned)-Number(!!a.pinned) || b.last.internal_date - a.last.internal_date);
   }
   if (data.groups && view === 'people' && onlyUnread && currentGroup && selectedId && !groups.some(g => g.id === currentGroup.id))
-    groups = [...groups, currentGroup].sort((a, b) => b.last.internal_date - a.last.internal_date);
+    groups = [...groups, currentGroup].sort((a, b) => Number(!!b.pinned)-Number(!!a.pinned) || b.last.internal_date - a.last.internal_date);
   messages = data.groups ? groups.flatMap(g => g.messages) : data.messages;
   if (!data.groups && onlyUnread) {
     const visible = new Set(messages.map(m => m.id));
     for (const [id, message] of heldReadMessages) if (!visible.has(id)) messages.push(message);
-    messages.sort((a, b) => b.internal_date - a.internal_date);
+    messages.sort((a, b) => Number(!!b.pinned)-Number(!!a.pinned) || b.internal_date - a.internal_date);
   }
   for (const m of messages) {
     if (pendingRead.has(m.id)) m.unread = pendingRead.get(m.id);
@@ -1303,8 +1305,7 @@ async function applyBulk(read) {
   let changed = 0;
   const changedIds = [];
   try {
-    for (let i = 0; i < ids.length; i += 1000) {
-      const chunk = ids.slice(i, i + 1000);
+    for (const chunk of mailBatches(ids)) {
       const result = await request('/api/connectors/gmail/messages/' + (read ? 'read-all' : 'archive'),
         'POST', read ? {ids:chunk} : {ids:chunk, archived, include_ids:true});
       changedIds.push(...(result.changed_ids || []));
@@ -1403,12 +1404,27 @@ function offerUndo(label, revert) {
     } catch (e) { notify(e.message, true); }
   };
 }
+// Allow room for the request metadata under the 16 KiB API limit.
+function* mailBatches(ids) {
+  const encoder = new TextEncoder();
+  let chunk = [], bytes = 0;
+  for (const id of ids) {
+    const size = encoder.encode(JSON.stringify(id)).length + 1;
+    if (chunk.length === 1000 || bytes + size > 16000) {
+      yield chunk;
+      chunk = [];
+      bytes = 0;
+    }
+    chunk.push(id);
+    bytes += size;
+  }
+  if (chunk.length) yield chunk;
+}
 function undoBatch(ids, read, archived) {
   if (!ids?.length) return;
   const label = read ? ' marked read' : archived ? ' archived' : ' restored';
   offerUndo(ids.length + label, async () => {
-    for (let start = 0; start < ids.length; start += 1000) {
-      const chunk = ids.slice(start, start + 1000);
+    for (const chunk of mailBatches(ids)) {
       const result = await request('/api/connectors/gmail/messages/' + (read ? 'read-all' : 'archive'),
         'POST', read ? {ids:chunk, unread:true} : {ids:chunk, archived:!archived});
       if (result.gmail_error) notify(result.gmail_error, true);
@@ -1479,8 +1495,9 @@ function rowActions(wrap, m, group=null) {
       await reloadList();
     });
   }
-  add('list-check',m.linked_task ? 'Open linked task' : 'Create task',async () => {
-    if (m.linked_task) return location.assign('/user/task/' + m.linked_task.id);
+  const task = m.linked_task || group?.messages.find(item => item.linked_task)?.linked_task;
+  add('list-check',task ? 'Open linked task' : 'Create task',async () => {
+    if (task) return location.assign('/user/task/' + task.id);
     currentGroup = group;
     await selectMessage(m.id);
     if (selectedId === m.id) await showProposal(m.id);
@@ -1490,8 +1507,10 @@ function rowActions(wrap, m, group=null) {
   if (m.pinned) tags.append(el('span','Pinned'));
   if (m.snooze_until > Date.now()/1000) tags.append(el('span',new Date(m.snooze_until*1000).toLocaleString()));
   if (m.hint?.reply) tags.append(el('span','Reply?'));
+  else if (m.hint?.action) tags.append(el('span','Action'));
   if (m.hint?.deadline) tags.append(el('span','Due ' + m.hint.deadline));
-  if (m.linked_task) tags.append(el('span','Task · ' + m.linked_task.status.replace('_',' ')));
+  if (task) tags.append(el('span','Task · ' + task.status.replace('_',' ')));
+  if (m.hint?.action) tags.title = m.hint.action;
   if (tags.childElementCount) wrap.querySelector('.message').append(tags);
 }
 const smartFolder = document.getElementById('smart-folder');
@@ -1568,7 +1587,7 @@ aiDaily.onchange = () => {
 function savePosition() {
   if (!userKey || !lastData) return;
   const state = {folder,view,query:searchText,account:accountFilter,unread:onlyUnread,attachments:onlyAttachments,
-    id:selectedId, listTop:list.closest('.inbox-panel').scrollTop, readingTop:detail.closest('.review-panel').scrollTop};
+    id:selectedId, limit:listLimit, listTop:list.closest('.inbox-panel').scrollTop, readingTop:detail.closest('.review-panel').scrollTop};
   try { sessionStorage.setItem(userKey + ':position',JSON.stringify(state)); } catch (_) {}
 }
 window.addEventListener('pagehide',savePosition);
@@ -1588,6 +1607,12 @@ function resumePosition() {
   folderSent.setAttribute('aria-pressed',String(folder === 'sent'));
   showViewState();
   return async () => {
+    const index = groups.length ? groups.findIndex(g => g.messages.some(m => m.id === state.id)) :
+      messages.findIndex(m => m.id === state.id);
+    if (index >= listLimit || state.limit > listLimit) {
+      listLimit = Math.max(state.limit || PAGE, Math.ceil((index + 1) / PAGE) * PAGE);
+      renderList(lastData);
+    }
     if (state.id && messages.some(m => m.id === state.id)) {
       currentGroup = groups.find(g=>g.messages.some(m=>m.id===state.id)) || null;
       await selectMessage(state.id, true);
