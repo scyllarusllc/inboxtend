@@ -27,7 +27,7 @@ def set_unread(token: str, message_id: str, unread: bool, *, opener=urlopen) -> 
     if (not isinstance(message_id, str) or not message_id or
             not all(ch.isalnum() or ch in "-_" for ch in message_id)):
         raise ValueError("Invalid message ID")
-    body = {"addLabelIds": ["UNREAD"]} if unread else {("addLabelIds" if unread else "removeLabelIds"): ["UNREAD"]}
+    body = {"addLabelIds": ["UNREAD"]} if unread else {"removeLabelIds": ["UNREAD"]}
     req = Request(API + "/messages/" + quote(message_id, safe="") + "/modify", method="POST",
                   data=json.dumps(body).encode(),
                   headers={"Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json"})

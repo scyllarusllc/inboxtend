@@ -21,6 +21,7 @@ import important
 import imap_web
 import google_login
 import mailsearch
+import mail_actions
 import flags
 import topics
 import websites
@@ -104,15 +105,17 @@ def draft_reply(message):
             "This is a draft for your review.\n\nBest regards")
 
 def proposal(message, user=None):
-    """Rule-based starting point for a task; no deadline is inferred."""
+    """Extract a reviewable task and any explicit deadline locally."""
     user = user or prefs.DEFAULTS
     subject = (message.get('subject') or '').strip() or '(No subject)'
+    hint = mail_actions.suggest(subject, message.get('body_text') or message.get('snippet') or '',
+                                message.get('internal_date'), user['timezone'])
     return {'source':{'provider':'imap' if message['id'].startswith('imap-') else 'gmail','message_id':message['id'],'thread_id':message['thread_id'],
                       'subject':subject,'date':message['date']},
-            'inferred':{'title':subject[:200],'description':summarize(message),
-                        'priority':user['default_priority'],'due_date':None,'due_time':None,
+            'inferred':{'title':hint['action'] or subject[:200],'description':summarize(message),
+                        'priority':user['default_priority'],'due_date':hint['deadline'],'due_time':None,
                         'due_timezone':user['timezone'],'project_label':'','customer_label':''},
-            'note':'Rule-based suggestion from the Gmail subject and snippet; no deadline was inferred.'}
+            'note':'Local suggestion. Check the action and date, then enter a time if a date is set.'}
 
 def raster_preview_mime(mime,content):
     signatures = {
@@ -403,22 +406,47 @@ class Handler:
                 if result == 'throttled': raise RequestError(429,'Too many attempts; try again in a few minutes')
                 if result == 'invalid': raise RequestError(403,'Current password is incorrect')
                 return self._json(200,{'changed':True})
+            if path == '/api/inbox/action' and self.command == 'POST':
+                try:
+                    with self._db() as db:
+                        previous = mail_actions.change(db, session['id'], data.get('id'), data.get('field'), data.get('value'))
+                except ValueError as exc: raise RequestError(400, str(exc)) from None
+                return self._json(200, {'previous':previous})
+            if path == '/api/inbox/digest' and self.command == 'POST':
+                with self._db() as db:
+                    user = prefs.effective(db, session['id'], self.gmail_config)
+                    report = mail_actions.digest(db, session['id'], user['timezone'])
+                if data.get('ai') is True and report['items']:
+                    if not user['ai_enabled']: raise RequestError(403,'AI is disabled in Settings')
+                    try:
+                        with ai.guard(session['id']):
+                            report['summary'] = mail_actions.summarize(self.gmail_config, user, report)
+                    except ai.AIError as exc: raise RequestError(424,str(exc)) from None
+                return self._json(200,report)
             if path == '/api/connectors/gmail/messages/archive' and self.command == 'POST':
                 ids, archived = data.get('ids'), data.get('archived')
                 if (type(archived) is not bool or not isinstance(ids, list) or not 0 < len(ids) <= 1000
                         or not all(isinstance(mid, str) and 0 < len(mid) <= 200 for mid in ids)):
                     raise RequestError(400, 'Invalid archive selection')
                 with self._db() as db:
-                    changed = archive.file_selected(db, session['id'], ids, archived)
-                return self._json(200, {'changed': changed})
+                    changed = archive.file_selected(db, session['id'], ids, archived, return_ids=True)
+                result = {'changed':len(changed)}
+                if data.get('include_ids') is True: result['changed_ids'] = changed
+                return self._json(200, result)
             if path == '/api/connectors/gmail/messages/read-all' and self.command == 'POST':   # Everything unread that the list currently shows
                 if 'ids' in data:   # One conversation or person: its own messages, whatever else is in the list
                     chosen = data['ids']
                     if not isinstance(chosen,list) or not 0 < len(chosen) <= 1000 or not all(isinstance(i,str) and 0 < len(i) <= 200 for i in chosen): raise RequestError(400,'Invalid messages')
                     with self._db() as db:
-                        ids = gmail_web.unread_among(db,session['id'],chosen)
+                        undo = data.get('unread') is True
+                        if undo:
+                            ids = [row[0] for row in db.execute(
+                                f"SELECT message_id FROM gmail_messages WHERE user_id=? AND message_id IN ({','.join('?'*len(chosen))})",
+                                (session['id'],*chosen))]
+                        else:
+                            ids = gmail_web.unread_among(db,session['id'],chosen)
                         user = prefs.effective(db,session['id'],self.gmail_config)
-                        return self._json(200,gmail_web.mark_all_read(db,self.gmail_config,session['id'],ids,write=user['gmail_write_read']))
+                        return self._json(200,dict(gmail_web.mark_all_read(db,self.gmail_config,session['id'],ids,write=user['gmail_write_read'],unread=undo),changed_ids=ids))
                 folder = data.get('folder','inbox')
                 if folder not in gmail_web.FOLDERS: raise RequestError(400,'Unknown folder')
                 account_id = data.get('account_id')
@@ -430,7 +458,7 @@ class Handler:
                     search = mailsearch.parse(q,unread=data.get('unread') is True,attachments=data.get('attachments') is True,tz=prefs.effective(db,session['id'],self.gmail_config)['timezone'])
                     ids = gmail_web.unread_ids(db,session['id'],folder,search if mailsearch.condition(search)[0] else None,account_id)
                     user = prefs.effective(db,session['id'],self.gmail_config)
-                    return self._json(200,gmail_web.mark_all_read(db,self.gmail_config,session['id'],ids,write=user['gmail_write_read']))
+                    return self._json(200,dict(gmail_web.mark_all_read(db,self.gmail_config,session['id'],ids,write=user['gmail_write_read']),changed_ids=ids))
             parts_w = path.strip('/').split('/')
             if len(parts_w)==8 and parts_w[:4]==['api','connectors','gmail','messages'] and parts_w[5]=='attachments' and parts_w[6].isdigit() and parts_w[7]=='rotate' and self.command == 'POST':
                 if type(data.get('rotation')) is not int or data['rotation'] not in (0,90,180,270): raise RequestError(400,'Rotation must be 0, 90, 180 or 270')
@@ -892,6 +920,10 @@ class Handler:
                 if wanted and (not wanted.lstrip('-').isdigit() or int(wanted) not in [a['id'] for a in gmail_web.accounts(db,session['id'])]): raise RequestError(404,'Unknown mail account')
                 account_id = int(wanted) if wanted else None
                 listing = gmail_web.grouped_inbox(db,session['id'],folder,view,search if searching else None,account_id)
+                zone = prefs.effective(db,session['id'],self.gmail_config)['timezone']
+                mail_actions.attach(db,session['id'],listing,zone)
+                wake = db.execute('SELECT MIN(snooze_until) FROM gmail_messages WHERE user_id=? AND archived=0 AND snooze_until>unixepoch()', (session['id'],)).fetchone()[0]
+                listing['next_wake'] = wake
                 counts = gmail_web.folder_counts(db,session['id'],account_id)
                 unread_here = len(gmail_web.unread_ids(db,session['id'],folder,search if searching else None,account_id))
                 stamp = gmail_web.last_sync(db,session['id'],account_id)
