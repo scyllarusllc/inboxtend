@@ -38,6 +38,12 @@ function directionMark(direction) {
 // Connected Gmail accounts (from the status) and the one the list is narrowed to ('' = all of them).
 let accounts = [], accountFilter = sessionStorage.getItem('inboxtend-account') || '';
 let searchText = '', onlyUnread = false, onlyAttachments = false, listLimit = 100, lastData = null, listRun = 0;
+const mailControls = document.getElementById('mail-controls');
+const collapsedKey = 'inboxtend-inbox-controls-collapsed';
+try { mailControls.open = localStorage.getItem(collapsedKey) !== 'true'; } catch (_) { /* Default to expanded. */ }
+mailControls.addEventListener('toggle', () => {
+  try { localStorage.setItem(collapsedKey, String(!mailControls.open)); } catch (_) { /* Storage may be unavailable. */ }
+});
 const unreadPreferenceKey = 'inboxtend-inbox-unread';
 try { onlyUnread = localStorage.getItem(unreadPreferenceKey) === 'true'; } catch (_) { /* Storage may be unavailable. */ }
 const PAGE = 100;
@@ -610,7 +616,7 @@ searchBox.addEventListener('keydown', event => {
 });
 document.addEventListener('keydown', event => {   // "/" jumps to the search box, like Gmail.
   const typing = /^(input|textarea|select)$/i.test((event.target && event.target.tagName) || '');
-  if (event.key === '/' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); searchBox.focus(); }
+  if (event.key === '/' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); mailControls.open = true; searchBox.focus(); }
 });
 const importantFilter = document.getElementById('filter-important');
 const hasImportant = () => /(^|\s)is:important(\s|$)/i.test(searchBox.value);
