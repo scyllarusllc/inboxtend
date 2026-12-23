@@ -274,22 +274,44 @@ function iconButton(name,label) {
   button.append(icon(name),document.createTextNode(label));
   return button;
 }
+// Share one timer across early notices and the connected Stimulus controller.
 let noticeDismissTimer;
-function notify(message,error=false) {
-  const banner=document.getElementById('notice');
-  if(!banner)return;
-  if(banner.dataset.toastReady==='true') {
-    banner.dispatchEvent(new CustomEvent('inboxtend:notice',{detail:{message,error}}));
+function showNotice(banner, message, error = false) {
+  clearTimeout(noticeDismissTimer);
+  banner.classList.toggle('error', error);
+  if (!message || !banner.classList.contains('app-toast')) {
+    banner.textContent = message || '';
     return;
   }
-  clearTimeout(noticeDismissTimer);
-  banner.textContent=message;
-  banner.classList.toggle('error',error);
-  if(banner.classList.contains('app-toast') && message) {
-    noticeDismissTimer=setTimeout(() => { banner.textContent=''; },error?8000:4000);
-  }
+  const text = el('span', message, 'toast-message');
+  const star = el('span', undefined, 'toast-star');
+  star.setAttribute('aria-hidden', 'true');
+  banner.replaceChildren(text, star);
+  // Replay both the flight and its light trail when a newer message interrupts.
+  banner.classList.remove('arriving', 'departing');
+  void banner.offsetWidth;
+  banner.classList.add('arriving');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const hold = error ? 8000 : 4000;
+  noticeDismissTimer = setTimeout(() => {
+    if (reduced) {
+      banner.replaceChildren();
+      return;
+    }
+    banner.classList.replace('arriving', 'departing');
+    noticeDismissTimer = setTimeout(() => banner.replaceChildren(), 420);
+  }, hold + (reduced ? 0 : 540));
 }
 
+function notify(message, error = false) {
+  const banner = document.getElementById('notice');
+  if (!banner) return;
+  if (banner.dataset.toastReady === 'true') {
+    banner.dispatchEvent(new CustomEvent('inboxtend:notice', {detail:{message,error}}));
+  } else {
+    showNotice(banner, message, error);
+  }
+}
 
 // Resolves once the session (and CSRF token) is known; page scripts await it.
 const sessionReady = request('/api/session').then(session => { csrfToken = session.csrf_token; return session; });

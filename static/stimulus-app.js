@@ -8,18 +8,12 @@ class ToastController extends Controller {
   }
 
   disconnect() {
-    clearTimeout(this.dismissTimer);
     this.element.removeEventListener('inboxtend:notice', this.onNotice);
     delete this.element.dataset.toastReady;
   }
 
   show({message, error = false}) {
-    clearTimeout(this.dismissTimer);
-    this.element.textContent = message;
-    this.element.classList.toggle('error', error);
-    if (message) {
-      this.dismissTimer = setTimeout(() => { this.element.textContent = ''; }, error ? 8000 : 4000);
-    }
+    showNotice(this.element, message, error);
   }
 }
 
