@@ -69,14 +69,15 @@ def remove_sender(db, user_id, address):
         return db.execute('UPDATE gmail_messages SET archived=0 WHERE user_id=? AND archived=1 AND peer_email=?', (user_id, address)).rowcount
 
 
-def file_selected(db, user_id, ids, archived=True):
+def file_selected(db, user_id, ids, archived=True, *, return_ids=False):
     """Change only the selected local inbox messages. Leave sender rules untouched."""
-    changed = 0
+    changed = []
     with db:
         for start in range(0, len(ids), 500):
             chunk = ids[start:start + 500]
-            changed += db.execute(
+            rows = db.execute(
                 f"UPDATE gmail_messages SET archived=? WHERE user_id=? AND archived<>? "
-                f"AND (NOT ? OR (important=0 AND in_inbox=1)) AND message_id IN ({','.join('?' * len(chunk))})",
-                (archived, user_id, archived, archived, *chunk)).rowcount
-    return changed
+                f"AND (NOT ? OR (important=0 AND in_inbox=1)) AND message_id IN ({','.join('?' * len(chunk))}) RETURNING message_id",
+                (archived, user_id, archived, archived, *chunk))
+            changed.extend(row[0] for row in rows)
+    return changed if return_ids else len(changed)

@@ -27,7 +27,7 @@ def set_unread(token: str, message_id: str, unread: bool, *, opener=urlopen) -> 
     if (not isinstance(message_id, str) or not message_id or
             not all(ch.isalnum() or ch in "-_" for ch in message_id)):
         raise ValueError("Invalid message ID")
-    body = {"addLabelIds": ["UNREAD"]} if unread else {"removeLabelIds": ["UNREAD"]}
+    body = {"addLabelIds": ["UNREAD"]} if unread else {("addLabelIds" if unread else "removeLabelIds"): ["UNREAD"]}
     req = Request(API + "/messages/" + quote(message_id, safe="") + "/modify", method="POST",
                   data=json.dumps(body).encode(),
                   headers={"Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json"})
@@ -44,8 +44,8 @@ def set_unread(token: str, message_id: str, unread: bool, *, opener=urlopen) -> 
         raise GmailWriteError("Gmail could not be reached.") from None
 
 
-def clear_unread_many(token: str, message_ids: list, *, opener=urlopen) -> None:
-    """Remove the UNREAD label from many messages (Gmail's batchModify, at most 1000 ids per request)."""
+def clear_unread_many(token: str, message_ids: list, *, opener=urlopen, unread=False) -> None:
+    """Set or remove the UNREAD label from many messages (Gmail's batchModify, at most 1000 ids per request)."""
     if not isinstance(token, str) or not token.strip():
         raise ValueError("A runtime OAuth access token is required")
     ids = list(message_ids)
@@ -53,7 +53,7 @@ def clear_unread_many(token: str, message_ids: list, *, opener=urlopen) -> None:
         raise ValueError("Invalid message ID")
     for start in range(0, len(ids), 1000):
         req = Request(API + "/messages/batchModify", method="POST",
-                      data=json.dumps({"ids": ids[start:start + 1000], "removeLabelIds": ["UNREAD"]}).encode(),
+                      data=json.dumps({"ids": ids[start:start + 1000], ("addLabelIds" if unread else "removeLabelIds"): ["UNREAD"]}).encode(),
                       headers={"Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json"})
         try:
             with opener(req, timeout=30) as response:

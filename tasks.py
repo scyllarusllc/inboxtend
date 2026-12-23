@@ -207,6 +207,8 @@ def connection(path=DEFAULT_DB):
             'read_override': 'INTEGER',  # NULL = follow Gmail's UNREAD label; 1 = read here; 0 = unread here.
             'important': 'INTEGER NOT NULL DEFAULT 0',  # 1 = shown as important (a rule matched, or the user marked it)
             'important_manual': 'INTEGER',              # NULL = the rules decide; 1 / 0 = the user marked / unmarked it by hand
+            'pinned': 'INTEGER NOT NULL DEFAULT 0',
+            'snooze_until': 'INTEGER NOT NULL DEFAULT 0',
             'archived': 'INTEGER NOT NULL DEFAULT 0',  # 1 = filed under Archived here (sender is on the archived list); Gmail is not changed.
         }.items():
             if name not in message_columns:
