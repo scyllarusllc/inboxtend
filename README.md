@@ -20,6 +20,11 @@ Open `http://127.0.0.1:8765`. One FastAPI server serves the pages, API and stati
 
 ## Features
 
+- **Inbox shortcuts.** Press `?` for help, `J` or `K` to move between matching messages, and `/` to search. Resize the desktop divider by dragging it or using the arrow keys. The expand icon hides the list. Press Escape to bring it back. Reloading the same tab restores the open message and scroll offsets when the message still matches.
+- **Triage.** Hover over a row or tap its menu to pin, snooze, mark read, archive locally or review a task. Row actions target the displayed message. Select mode operates on matching messages in checked rows. Undo is available for the most recent manual read, archive, restore, pin or snooze change for 15 seconds. Read changes can sync to IMAP and authorized Gmail accounts.
+- **Smart folders.** Open Pinned or Snoozed from the folder menu. Snooze uses device time and returns mail to the inbox at the chosen time. Bills, orders, verification codes and subscriptions use local subject and snippet rules.
+- **Daily review.** Today shows suggested actions across inboxes, including possible replies and deadlines. Check suggestions against the original before creating a task. The review updates when opened and when the inbox is active on a new day. The optional AI summary sends up to 20 subjects, suggested actions and dates to the configured provider. Saved searches and preferences stay in this browser. Reading position and the daily AI summary are kept in tab storage.
+
 - **Several Gmail accounts.** Connect as many as you like (Settings → Gmail accounts). Their mail is stored and searched together, the Inbox can be narrowed to one account, and each account has its own read-only or read/unread access and can be removed on its own.
 
 - **IMAP accounts, including iCloud Mail.** Connect an IMAP mailbox with its server address and app password. Imported mail joins the same local Inbox; read/unread changes update the IMAP server. There is no SMTP sending. See [IMAP mail](#imap-mail-including-icloud-mail).
