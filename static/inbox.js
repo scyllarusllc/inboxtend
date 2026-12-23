@@ -38,12 +38,40 @@ function directionMark(direction) {
 // Connected Gmail accounts (from the status) and the one the list is narrowed to ('' = all of them).
 let accounts = [], accountFilter = sessionStorage.getItem('inboxtend-account') || '';
 let searchText = '', onlyUnread = false, onlyAttachments = false, listLimit = 100, lastData = null, listRun = 0;
-const mailControls = document.getElementById('mail-controls');
-const collapsedKey = 'inboxtend-inbox-controls-collapsed';
-try { mailControls.open = localStorage.getItem(collapsedKey) !== 'true'; } catch (_) { /* Default to expanded. */ }
-mailControls.addEventListener('toggle', () => {
-  try { localStorage.setItem(collapsedKey, String(!mailControls.open)); } catch (_) { /* Storage may be unavailable. */ }
-});
+function bindMailToggle(button, panel, key, name) {
+  let expanded = true, animation;
+  try { expanded = localStorage.getItem(key) !== 'true'; } catch (_) { /* Default to expanded. */ }
+  function update() {
+    button.setAttribute('aria-expanded', String(expanded));
+    button.title = (expanded ? 'Hide ' : 'Show ') + name;
+    button.setAttribute('aria-label', button.title);
+    panel.inert = !expanded;
+  }
+  panel.hidden = !expanded;
+  update();
+  function setExpanded(open) {
+    if (expanded === open) return;
+    expanded = open;
+    update();
+    try { localStorage.setItem(key, String(!open)); } catch (_) { /* Session only. */ }
+    const height = panel.getBoundingClientRect().height;
+    animation?.cancel();
+    panel.hidden = false;
+    if (!panel.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      panel.hidden = !open;
+      return;
+    }
+    animation = panel.animate([
+      {height: height + 'px', opacity: open ? 0 : 1, overflow: 'hidden'},
+      {height: (open ? panel.scrollHeight : 0) + 'px', opacity: open ? 1 : 0, overflow: 'hidden'}
+    ], {duration: 180, easing: 'ease-out'});
+    animation.onfinish = () => { panel.hidden = !expanded; };
+  }
+  button.addEventListener('click', () => setExpanded(!expanded));
+  return setExpanded;
+}
+const setFiltersOpen = bindMailToggle(document.getElementById('filter-toggle'),
+  document.getElementById('mail-controls'), 'inboxtend-inbox-controls-collapsed', 'mail filters');
 const unreadPreferenceKey = 'inboxtend-inbox-unread';
 try { onlyUnread = localStorage.getItem(unreadPreferenceKey) === 'true'; } catch (_) { /* Storage may be unavailable. */ }
 const PAGE = 100;
@@ -451,24 +479,10 @@ async function selectMessage(id) {
   const viewToggle = el('button');
   viewToggle.type = 'button';
   viewToggle.setAttribute('aria-controls', viewControls.id);
-  const viewKey = 'inboxtend-message-controls-collapsed';
-  function showViewControls(visible) {
-    viewControls.hidden = !visible;
-    viewToggle.setAttribute('aria-expanded', String(visible));
-    const label = visible ? 'Hide reading controls' : 'Show reading controls';
-    viewToggle.title = label;
-    viewToggle.setAttribute('aria-label', label);
-  }
   const sliders = el('i', undefined, 'fa-solid fa-sliders fa-fw');
   sliders.setAttribute('aria-hidden', 'true');
   viewToggle.append(sliders);
-  let collapsed = false;
-  try { collapsed = localStorage.getItem(viewKey) === 'true'; } catch (_) { /* Default to expanded. */ }
-  showViewControls(!collapsed);
-  viewToggle.addEventListener('click', () => {
-    showViewControls(viewControls.hidden);
-    try { localStorage.setItem(viewKey, String(viewControls.hidden)); } catch (_) { /* Storage may be unavailable. */ }
-  });
+  bindMailToggle(viewToggle, viewControls, 'inboxtend-message-controls-collapsed', 'reading controls');
   bar.prepend(info, viewToggle);
   iconToolbar(bar);
   detail.append(bar);
@@ -621,7 +635,18 @@ window.inboxSearch = (query, wantFolder = 'inbox') => {
   document.getElementById('messages-heading').scrollIntoView({behavior: 'smooth', block: 'start'});
 };
 let searchTimer = null;
+function updateFilterCount() {
+  const query = searchText.replace(/(^|\s)is:important(?=\s|$)/ig, ' ');
+  const count = [accountFilter, onlyUnread, onlyAttachments, query !== searchText, query.trim()].filter(Boolean).length;
+  const badge = document.getElementById('active-filter-count');
+  badge.hidden = !count;
+  badge.textContent = String(count);
+  const toggle = document.getElementById('filter-toggle');
+  toggle.setAttribute('aria-description', count ? count + ' active filters' : '');
+  syncImportantFilter();
+}
 async function reloadList() {
+  updateFilterCount();
   const mine = ++listRun;
   clearHeldReadGroups();
   listLimit = PAGE;
@@ -639,7 +664,7 @@ searchBox.addEventListener('keydown', event => {
 });
 document.addEventListener('keydown', event => {   // "/" jumps to the search box, like Gmail.
   const typing = /^(input|textarea|select)$/i.test((event.target && event.target.tagName) || '');
-  if (event.key === '/' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); mailControls.open = true; searchBox.focus(); }
+  if (event.key === '/' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); setFiltersOpen(true); searchBox.focus(); }
 });
 const importantFilter = document.getElementById('filter-important');
 const hasImportant = () => /(^|\s)is:important(\s|$)/i.test(searchBox.value);
@@ -1091,6 +1116,7 @@ async function refreshGmail(startSync = false, afterFirstList = null) {
 const accountSelect = document.getElementById('account-filter');
 function showAccountFilter() {
   if (accountFilter && !accounts.some(a => String(a.id) === accountFilter)) { accountFilter = ''; sessionStorage.removeItem('inboxtend-account'); }
+  updateFilterCount();
   const wanted = ['', ...accounts.map(a => String(a.id))].join(',');
   if (accountSelect.dataset.options !== wanted) {
     accountSelect.dataset.options = wanted;
@@ -1102,6 +1128,7 @@ function showAccountFilter() {
 accountSelect.addEventListener('change', () => {
   clearHeldReadGroups();
   accountFilter = accountSelect.value;
+  updateFilterCount();
   if (accountFilter) sessionStorage.setItem('inboxtend-account', accountFilter); else sessionStorage.removeItem('inboxtend-account');
   listLimit = PAGE; selectedId = null; currentGroup = null;
   detail.replaceChildren('Choose a message to see its details.'); draft.replaceChildren(); relatedMessages.replaceChildren(); clearTranslation(); clearWebsiteLink();
@@ -1129,6 +1156,7 @@ async function init() {
   }
   const wanted = new URLSearchParams(location.search).get('message');   // "Open the email" on a task
   if (wanted) history.replaceState(null, '', location.pathname);
+  updateFilterCount();
   refreshGmail(false, wanted ? () => { currentGroup = null; selectMessage(wanted); } : null)
     .catch(error => { gmailStatus.textContent = error.message; if (!lastData) list.textContent = ''; });
   // The server syncs on a timer. While this page is open and visible, look once a minute and redraw only if mail was synced.

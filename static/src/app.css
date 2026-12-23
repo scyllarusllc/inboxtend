@@ -263,6 +263,10 @@
   .pane-head h3 { @apply flex items-center gap-1.5 text-[0.7rem] font-semibold uppercase tracking-wider text-slate-500; }
   .pane-head h3 i { @apply text-indigo-500; }
   .pane-head .panel-caption { @apply text-xs; }
+  #filter-toggle { @apply flex w-full items-center gap-2 border-0 bg-transparent px-1 py-2 text-sm font-semibold text-slate-700 shadow-none hover:bg-slate-100; }
+  #filter-toggle i { font-size: 1rem; }
+  #active-filter-count { @apply ml-auto rounded-full bg-blue-600 px-1.5 text-xs font-semibold text-white; }
+  #filter-toggle[aria-expanded="true"] #active-filter-count { display: none; }
   .list-head { @apply flex items-center justify-between gap-2 px-1 pb-2 pt-3; }
   .list-head .folder-tabs { @apply w-full; }
   .list-head .folder-tabs button { @apply flex-1 whitespace-nowrap px-2; }

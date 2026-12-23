@@ -9,8 +9,11 @@
       <div id="inbox-grid" class="workspace-grid">
         <section class="inbox-panel" aria-labelledby="messages-heading">
           <h3 id="messages-heading" class="sr-only">Mail</h3>
-          <details id="mail-controls" open>
-            <summary class="cursor-pointer px-1 py-2 text-sm font-semibold text-slate-700">Mail filters</summary>
+          <button type="button" id="filter-toggle" aria-controls="mail-controls" aria-expanded="true">
+            <i class="fa-solid fa-sliders fa-fw" aria-hidden="true"></i> Mail filters
+            <span id="active-filter-count" hidden></span>
+          </button>
+          <div id="mail-controls">
             <div class="list-head"><div class="folder-tabs" role="group" aria-label="Folder"><button id="folder-inbox" type="button" aria-pressed="true">Inbox</button><button id="folder-sent" type="button" aria-pressed="false">Sent</button></div></div>
             <div class="folder-tabs view-tabs" role="group" aria-label="Group mail by"><button id="view-people" type="button" aria-pressed="true" title="One row per person you correspond with: the sender of mail you received, the recipient of mail you sent">People</button><button id="view-threads" type="button" aria-pressed="false" title="One row per conversation">Conversations</button><button id="view-messages" type="button" aria-pressed="false" title="One row per message">Messages</button></div>
             <label id="account-filter-label" class="account-filter" hidden><span class="sr-only">Show mail from</span><select id="account-filter" aria-label="Show mail from"></select></label>
@@ -20,7 +23,7 @@
               <button id="mark-all-read" type="button" class="mark-all" hidden><i class="fa-solid fa-check-double" aria-hidden="true"></i><span>Mark all as read</span></button>
               <p id="search-info" class="meta" role="status"></p>
             </div>
-          </details>
+          </div>
           <div id="messages">Loading…</div>
         </section>
         <section class="review-panel" aria-labelledby="review-heading">
