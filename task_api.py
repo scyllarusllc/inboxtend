@@ -121,8 +121,6 @@ def task_correspondence(request: Request, task_id: int, offset: int = 0, mode: s
         return json_result({'messages': [], 'total': 0, 'address': '', 'scope': scope, 'next_offset': None})
     with connection(path) as db:
         snapshot_count = db.execute('SELECT COUNT(*) FROM task_source_messages WHERE task_id=?',(task_id,)).fetchone()[0]
-        if not mode and not snapshot_count and scope == 'messages':
-            chosen = 'people'
         if snapshot_count and chosen == scope:
             rows = db.execute('SELECT * FROM task_source_messages WHERE task_id=? ORDER BY internal_date DESC,message_id DESC LIMIT 50 OFFSET ?',
                               (task_id,offset)).fetchall()
@@ -137,6 +135,8 @@ def task_correspondence(request: Request, task_id: int, offset: int = 0, mode: s
                                 'scope':scope,'next_offset':next_offset})
         source = db.execute('SELECT peer_email,thread_id FROM gmail_messages WHERE user_id=? AND message_id=?',
                             (user['id'], message_id)).fetchone()
+        if not mode and not snapshot_count and scope == 'messages' and source and source['peer_email']:
+            chosen = 'people'
         if source is None or (chosen == 'people' and not source['peer_email']) or (chosen == 'threads' and not source['thread_id']):
             return json_result({'messages': [], 'total': 0, 'address': '', 'scope': chosen, 'next_offset': None})
         address = source['peer_email'] if chosen == 'people' else ''

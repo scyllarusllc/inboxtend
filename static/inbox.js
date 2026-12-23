@@ -325,7 +325,10 @@ async function selectMessage(id) {
   detail.replaceChildren(...preview);
   let full;
   try { full = await loadMessage(id); }
-  catch (error) { focusReading(false); if (selectedId === id) detail.append(el('p', error.message, 'error')); return; }
+  catch (error) {
+    if (selectedId === id) { focusReading(false); detail.append(el('p', error.message, 'error')); }
+    return;
+  }
   if (selectedId !== id) return;
   if (readState.has(id)) full.unread = readState.get(id);
   showWebsiteLink(full.website);
@@ -483,6 +486,7 @@ async function selectMessage(id) {
   sliders.setAttribute('aria-hidden', 'true');
   viewToggle.append(sliders);
   bindMailToggle(viewToggle, viewControls, 'inboxtend-message-controls-collapsed', 'reading controls');
+  focusReading(preferFocus);
   bar.prepend(info, viewToggle, focusButton);
   iconToolbar(bar);
   detail.append(bar);
@@ -866,6 +870,9 @@ function findFresh(all) {
   return new Set(recent.keys());
 }
 function renderList(data) {
+  renderedQuery = listUrl();
+  bulkToggle.disabled = false;
+  if (data.counts) showCounts(data.counts);
   const previous = selectedId;
   const scrollPanel = list.closest('.inbox-panel');
   const oldScrollTop = scrollPanel?.scrollTop || 0;
@@ -1000,7 +1007,7 @@ function renderList(data) {
     more.addEventListener('click', () => { listLimit += PAGE; renderList(lastData); });
     content.append(more);
   }
-  const selected = new Set(selectedMail());
+  const selected = selecting ? new Set(selectedMail()) : null;
   list.replaceChildren(content);
   if (selecting) {
     for (const box of selectionBoxes()) box.checked = !box.disabled && box.mailIds.every(id => selected.has(id));
@@ -1205,28 +1212,39 @@ function focusReading(on) {
   focusIcon.className = 'fa-solid fa-fw ' + (on ? 'fa-compress' : 'fa-expand');
 }
 focusReading(false);
-focusButton.addEventListener('click', () => focusReading(!grid.classList.contains('focus-reading')));
+let preferFocus = false;
+try { preferFocus = localStorage.getItem('inboxtend-focus-reading') === 'true'; } catch (_) {}
+function setFocusPreference(on) {
+  preferFocus = on;
+  focusReading(on);
+  try { localStorage.setItem('inboxtend-focus-reading', String(on)); } catch (_) {}
+}
+focusButton.addEventListener('click', () => setFocusPreference(!preferFocus));
 document.addEventListener('keydown', event => {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.target.isContentEditable ||
+  if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.target.isContentEditable ||
       event.target.closest?.('input,textarea,select,[role="textbox"],dialog') || document.querySelector('dialog[open]')) return;
-  if (event.key === 'Escape' || event.key === '/') focusReading(false);
+  if ((event.key === 'Escape' || event.key === '/') && preferFocus) setFocusPreference(false);
   const key = event.key.toLowerCase();
+  if (selecting) return;
   if (key !== 'j' && key !== 'k') return;
   event.preventDefault();
-  const order = groups.length ? groups.flatMap(g => g.messages.map(m => ({id:m.id, group:g}))) :
+  const order = groups.length ? groups.flatMap(g => g.messages.map(m => ({id:m.id, group:g, matches:m.matches_filter}))) :
     messages.map(m => ({id:m.id, group:null}));
   const index = order.findIndex(item => item.id === selectedId);
-  const next = order[index < 0 ? 0 : index + (key === 'j' ? 1 : -1)];
+  const direction = key === 'j' ? 1 : -1;
+  let target = index < 0 ? 0 : index + direction;
+  while (order[target]?.matches === false) target += direction;
+  const next = order[target];
   if (!next) return;
   currentGroup = next.group;
   const position = currentGroup ? groups.indexOf(currentGroup) : order.indexOf(next);
   if (position >= listLimit) {
-    listLimit += PAGE;
+    listLimit = Math.ceil((position + 1) / PAGE) * PAGE;
     renderList(lastData);
     currentGroup = next.group;
   }
   selectMessage(next.id);
-  list.querySelector('button.message[aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
+  if (innerWidth >= 1024) list.querySelector('button.message[aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
 });
 
 // A selection covers matching mail only, even when a group includes sent replies.
@@ -1235,14 +1253,15 @@ const bulkToggle = document.getElementById('bulk-toggle');
 const bulkRead = document.getElementById('bulk-read');
 const bulkArchive = document.getElementById('bulk-archive');
 const bulkAll = document.getElementById('bulk-all');
-let selecting = false, busy = false;
+let selecting = false, busy = false, renderedQuery = '';
+bulkToggle.disabled = true;
 function selectionBoxes() { return [...list.querySelectorAll('.mail-check')]; }
 function selectedMail() {
   return [...new Set(selectionBoxes().filter(box => box.checked).flatMap(box => box.mailIds))];
 }
 function updateBulk() {
   const ids = selectedMail();
-  const boxes = selectionBoxes();
+  const boxes = selectionBoxes().filter(box => !box.disabled);
   bulkAll.checked = !!boxes.length && boxes.every(box => box.checked);
   bulkAll.indeterminate = !!ids.length && !bulkAll.checked;
   bulk.disabled = busy;
@@ -1269,14 +1288,17 @@ function addSelection(wrap, items, label) {
   box.addEventListener('change', updateBulk);
   wrap.prepend(box);
 }
-bulkToggle.onclick = () => setSelecting(!selecting);
+bulkToggle.onclick = () => {
+  if (renderedQuery !== listUrl()) return notify('Wait for the updated list.', true);
+  setSelecting(!selecting);
+};
 bulkAll.onchange = () => {
   for (const box of selectionBoxes()) if (!box.disabled) box.checked = bulkAll.checked;
   updateBulk();
 };
 async function applyBulk(read) {
   const ids = selectedMail();
-  if (!ids.length || busy) return;
+  if (!ids.length || busy || !selecting || renderedQuery !== listUrl()) return;
   const archived = folder !== 'archived';
   if (!read && archived && !confirm('Archive up to ' + ids.length + ' messages in Inbox Tend only? Important mail stays in Inbox.')) return;
   busy = true;
@@ -1352,9 +1374,12 @@ function setupSearches(username) {
     onlyAttachments = !!s.attachments;
     document.getElementById('filter-unread').setAttribute('aria-pressed', String(onlyUnread));
     document.getElementById('filter-attachments').setAttribute('aria-pressed', String(onlyAttachments));
+    try { localStorage.setItem(unreadPreferenceKey, String(onlyUnread)); } catch (_) {}
+    currentGroup = null;
     view = s.view;
     showViewState();
     window.inboxSearch(s.query, s.folder);
+
   };
 }
 
