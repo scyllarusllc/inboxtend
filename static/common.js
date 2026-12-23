@@ -283,6 +283,53 @@ function clearToast(banner) {
   banner.classList.remove('arriving', 'departing');
 }
 
+// An expanding corona and two rings crest just above the message as it lands.
+function supernova(banner) {
+  if (!banner.animate) return;
+  const burst = el('span', undefined, 'toast-nova');
+  burst.setAttribute('aria-hidden', 'true');
+  banner.append(burst);
+  const play = (name, frames, duration, delay = 0) => {
+    const part = el('span', undefined, name);
+    burst.append(part);
+    return part.animate(frames, {duration, delay: 390 + delay, fill:'both', easing:'ease-out'});
+  };
+  play('nova-core', [
+    {opacity:0, transform:'scale(.04)'},
+    {opacity:1, transform:'scale(.75)', offset:.18},
+    {opacity:.5, transform:'scale(1)', offset:.43},
+    {opacity:0, transform:'scale(1.3)'}
+  ], 780);
+  play('nova-flare', [
+    {opacity:0, transform:'scale(.05)'},
+    {opacity:1, transform:'scale(.82,1)', offset:.22},
+    {opacity:0, transform:'scale(1,.1)'}
+  ], 620);
+  for (const tilt of [1, .34]) {
+    const scale = r => 'scale(' + r + ',' + r * tilt + ')';
+    play('nova-ring', [
+      {opacity:0, transform:scale(.05)},
+      {opacity:.85, transform:scale(.36), offset:.16},
+      {opacity:0, transform:scale(tilt === 1 ? .85 : 1.55)}
+    ], 850, tilt === 1 ? 95 : 145);
+  }
+  // Stagger the rays, keeping the lower arc clear for reading and Undo.
+  const radius = Math.min(innerWidth * .46, 210);
+  for (let i = 0; i < 48; i++) {
+    const angle = 179 + i * 3.85 + Math.sin(i * 5) * 2;
+    const distance = radius * (.35 + .65 * ((i * 17) % 37) / 36);
+    const at = (r, length) => 'rotate(' + angle + 'deg) translateX(' + r + 'px) scaleX(' + length + ')';
+    const ray = play('nova-ray', [
+      {opacity:0, transform:at(2,.05)},
+      {opacity:1, transform:at(distance * .38, i % 3 ? .45 : 1), offset:.23},
+      {opacity:.88, transform:at(distance * .8,.14), offset:.56},
+      {opacity:0, transform:at(distance,.03)}
+    ], 580 + (i % 6) * 85, 100 + (i % 4) * 24);
+    // The final ray has the longest delay and lifetime.
+    if (i === 47) ray.onfinish = () => burst.remove();
+  }
+}
+
 function flyToast(banner, message, hold, action) {
   clearToast(banner);
   const star = el('span', undefined, 'toast-star');
@@ -293,6 +340,7 @@ function flyToast(banner, message, hold, action) {
   void banner.offsetWidth;
   banner.classList.add('arriving');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduced) supernova(banner);
   toastTimers.set(banner, setTimeout(() => {
     if (reduced) return clearToast(banner);
     banner.classList.replace('arriving', 'departing');

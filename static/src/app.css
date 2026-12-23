@@ -215,6 +215,35 @@
     :is(#notice, #mail-undo).app-toast.arriving::after, .arriving .toast-star { animation: toast-light 540ms ease-out both; }
     :is(#notice, #mail-undo).app-toast.departing::after, .departing .toast-star { animation: toast-light 420ms ease-in reverse both; }
   }
+  .toast-nova {
+    position: absolute; top: -12px; left: 50%; width: 0; height: 0; pointer-events: none;
+    clip-path: inset(-250px -340px -13px);
+    --nova-hot: #ffaf59; --nova-edge: #8b5cf6; --nova-cold: #0284c7;
+  }
+  .error .toast-nova { --nova-edge: #e11d48; --nova-cold: #f97316; }
+  .toast-nova > span { position: absolute; pointer-events: none; }
+  .nova-core {
+    width: 280px; height: 170px; left: -140px; top: -85px;
+    background: radial-gradient(ellipse, white 0 3%, #fff1bc 5%, #ffb35eaa 10%, #f472b655 23%, #8b5cf644 37%, #38bdf81c 53%, transparent 70%);
+  }
+  .nova-flare {
+    width: min(92vw, 530px); height: 4px; top: -2px; translate: -50% 0;
+    background: linear-gradient(90deg, transparent, var(--nova-edge), white 45% 55%, var(--nova-edge), transparent);
+    filter: drop-shadow(0 0 4px var(--nova-hot)); border-radius: 50%;
+  }
+  .nova-ring {
+    width: min(57vw, 290px); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+    border: 2px solid #fff; box-shadow: 0 0 8px var(--nova-edge), inset 0 0 12px var(--nova-cold);
+  }
+  .nova-ray {
+    width: 42px; height: 2px; border-radius: 100%; transform-origin: left;
+    background: linear-gradient(90deg, transparent, currentColor 80%, white);
+    color: var(--nova-edge); filter: drop-shadow(0 0 2px currentColor);
+  }
+  .nova-ray:nth-child(3n) { color: var(--nova-cold); height: 3px; }
+  .nova-ray:nth-child(3n+1) { color: var(--nova-hot); }
+  .app-toast .toast-message, #mail-undo button { position: relative; z-index: 1; }
+  @media (prefers-reduced-motion: reduce) { .toast-nova { display:none; } }
   @keyframes toast-arrive {
     from { transform: translateX(calc(-50vw - 100% - 2rem)); opacity: 0; }
     32% { opacity: 1; }
