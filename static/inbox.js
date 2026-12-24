@@ -1208,6 +1208,36 @@ divider.addEventListener('keydown', e => {
   resizeList(Number(divider.getAttribute('aria-valuenow')) + (e.key === 'ArrowLeft' ? -20 : 20));
   rememberWidth();
 });
+const translationDivider = document.getElementById('translation-divider');
+const readingGrid = translationDivider.parentElement;
+const shareKey = 'inboxtend-message-share';
+function setMessageShare(value) {
+  const share = Math.max(40, Math.min(60, Math.round(value)));
+  readingGrid.style.setProperty('--message-share', share + '%');
+  translationDivider.setAttribute('aria-valuenow', share);
+  translationDivider.setAttribute('aria-valuetext', share + '% message, ' + (100 - share) + '% translation');
+}
+function saveMessageShare() {
+  try { localStorage.setItem(shareKey, translationDivider.getAttribute('aria-valuenow')); } catch (_) {}
+}
+let savedShare;
+try { savedShare = Number(localStorage.getItem(shareKey)); } catch (_) {}
+setMessageShare(savedShare || 50);
+translationDivider.addEventListener('pointerdown', e => {
+  if (e.button === 0) translationDivider.setPointerCapture(e.pointerId);
+});
+translationDivider.addEventListener('pointermove', e => {
+  if (!translationDivider.hasPointerCapture(e.pointerId)) return;
+  const rect = readingGrid.getBoundingClientRect();
+  if (rect.width) setMessageShare(100 * (e.clientX - rect.left) / rect.width);
+});
+translationDivider.addEventListener('lostpointercapture', saveMessageShare);
+translationDivider.addEventListener('keydown', e => {
+  if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+  e.preventDefault();
+  setMessageShare(Number(translationDivider.getAttribute('aria-valuenow')) + (e.key === 'ArrowLeft' ? -2 : 2));
+  saveMessageShare();
+});
 const focusButton = el('button');
 focusButton.type = 'button';
 const focusIcon = el('i', undefined, 'fa-solid fa-expand fa-fw');

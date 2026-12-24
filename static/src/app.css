@@ -334,9 +334,16 @@
   .reading-grid { @apply grid flex-1 gap-6; }
   .review-col, .translation-col { @apply min-w-0; }
   .translation-col { @apply border-t border-slate-200 pt-4; }
+  #translation-divider { display: none; }
   @container (min-width: 620px) {
-    .reading-grid:has(> .translation-col:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; }
-    .translation-col { border-top: 0; padding-top: 0; border-left: 1px solid rgb(226 232 240); padding-left: 1.5rem; }
+    .reading-grid:has(> .translation-col:not([hidden])) { grid-template-columns: calc(var(--message-share, 50%) - 12px) 24px minmax(0, 1fr); gap: 0; }
+    #translation-divider:has(+ .translation-col:not([hidden])) {
+      display: block; cursor: col-resize; touch-action: none;
+      background: linear-gradient(#94a3b8,#94a3b8) center / 2px 36px no-repeat,
+                  linear-gradient(#e2e8f0,#e2e8f0) center / 1px 100% no-repeat;
+    }
+    #translation-divider:is(:hover,:focus-visible,:active) { background-color: #e0e7ff; }
+    .translation-col { border-top: 0; padding-top: 0; }
   }
   .pane-head { @apply mb-1 mt-3 flex min-h-6 flex-wrap items-center justify-between gap-2 text-xs text-slate-500; }
   .pane-head h3 { @apply flex items-center gap-1.5 text-[0.7rem] font-semibold uppercase tracking-wider text-slate-500; }
