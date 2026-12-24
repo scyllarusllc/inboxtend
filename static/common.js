@@ -574,38 +574,84 @@ document.addEventListener('DOMContentLoaded', () => {
   const nav = document.getElementById('primary-nav');
   if (logout && navToggle && navBackdrop && nav) {
     const smallScreen = window.matchMedia('(max-width: 767px)');
-    let collapsed = false;
-    try { collapsed = localStorage.getItem('inboxtend-nav-collapsed') === 'true'; } catch (_) { /* Storage is optional. */ }
-    let open = false;
+    const header = document.getElementById('app-navigation');
+    const edge = el('button');
+    edge.type = 'button';
+    edge.id = 'nav-edge';
+    edge.setAttribute('aria-label', 'Open navigation');
+    edge.setAttribute('aria-controls', header.id);
+    header.before(edge);
+    let pinned = false;
+    try { pinned = localStorage.getItem('inboxtend-nav-pinned') === 'true'; } catch (_) {}
+    let open = false, hideTimer;
     for (const item of nav.querySelectorAll('a, button')) {
       const label = item.textContent.trim();
       if (label) { item.setAttribute('aria-label', label); item.title = label; }
     }
     const paint = () => {
       const mobile = smallScreen.matches;
-      document.body.classList.toggle('nav-collapsed', !mobile && collapsed);
-      document.body.classList.toggle('nav-open', mobile && open);
+      document.body.classList.toggle('nav-pinned', !mobile && pinned);
+      document.body.classList.toggle('nav-open', open);
+      header.inert = !mobile && !pinned && !open;
+      edge.hidden = mobile || pinned;
+      edge.setAttribute('aria-expanded', String(open));
       nav.inert = mobile && !open;
       navBackdrop.hidden = !mobile || !open;
-      navToggle.setAttribute('aria-expanded', String(mobile ? open : !collapsed));
-      navToggle.setAttribute('aria-label', mobile ? (open ? 'Close navigation' : 'Open navigation')
-        : (collapsed ? 'Expand navigation' : 'Collapse navigation'));
-      navToggle.title = navToggle.getAttribute('aria-label');
-      navToggle.querySelector('i').className = 'fa-solid ' + (mobile && open ? 'fa-xmark' : 'fa-bars');
+      navToggle.removeAttribute(mobile ? 'aria-pressed' : 'aria-expanded');
+      navToggle.setAttribute(mobile ? 'aria-expanded' : 'aria-pressed', String(mobile ? open : pinned));
+      navToggle.title = mobile ? (open ? 'Close navigation' : 'Open navigation')
+        : (pinned ? 'Auto-hide navigation' : 'Pin navigation');
+      navToggle.setAttribute('aria-label', navToggle.title);
+      navToggle.querySelector('i').className = 'fa-solid ' + (mobile ? (open ? 'fa-xmark' : 'fa-bars')
+        : (pinned ? 'fa-angles-left' : 'fa-thumbtack'));
     };
+    const reveal = () => {
+      clearTimeout(hideTimer);
+      if (smallScreen.matches || pinned || open) return;
+      open = true;
+      paint();
+    };
+    const close = () => {
+      clearTimeout(hideTimer);
+      open = false;
+      paint();
+    };
+    const scheduleHide = () => {
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => {
+        if (!smallScreen.matches && !header.matches(':hover, :focus-within') && !edge.matches(':hover')) close();
+      }, 260);
+    };
+    edge.addEventListener('pointermove', event => {
+      if (event.pointerType !== 'touch' && !event.buttons) reveal();
+    });
+    edge.addEventListener('pointerleave', scheduleHide);
+    edge.addEventListener('click', () => { reveal(); navToggle.focus({preventScroll:true}); });
+    edge.addEventListener('focus', () => { if (edge.matches(':focus-visible')) reveal(); });
+    header.addEventListener('pointerenter', () => clearTimeout(hideTimer));
+    header.addEventListener('pointerleave', scheduleHide);
+    header.addEventListener('focusout', scheduleHide);
+    document.addEventListener('pointerdown', event => {
+      if (open && !smallScreen.matches && !header.contains(event.target) && event.target !== edge) close();
+    });
     navToggle.addEventListener('click', () => {
       if (smallScreen.matches) open = !open;
       else {
-        collapsed = !collapsed;
-        try { localStorage.setItem('inboxtend-nav-collapsed', String(collapsed)); } catch (_) { /* Keep the toggle usable. */ }
+        pinned = !pinned;
+        open = false;
+        try { localStorage.setItem('inboxtend-nav-pinned', String(pinned)); } catch (_) {}
       }
       paint();
       if (smallScreen.matches && open) nav.querySelector('a, button')?.focus();
     });
-    navBackdrop.addEventListener('click', () => { open = false; paint(); navToggle.focus(); });
-    nav.addEventListener('click', event => { if (event.target.closest('a')) { open = false; paint(); } });
-    document.addEventListener('keydown', event => { if (event.key === 'Escape' && open) { open = false; paint(); navToggle.focus(); } });
-    smallScreen.addEventListener('change', () => { open = false; paint(); });
+    navBackdrop.addEventListener('click', () => { close(); navToggle.focus(); });
+    nav.addEventListener('click', event => { if (event.target.closest('a')) close(); });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !open) return;
+      close();
+      if (smallScreen.matches) navToggle.focus();
+    });
+    smallScreen.addEventListener('change', close);
     paint();
   }
   if (logout) logout.addEventListener('click', async () => {

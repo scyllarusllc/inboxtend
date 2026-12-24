@@ -96,19 +96,27 @@
   .nav-toggle:hover, .nav-toggle:focus-visible { background: #eef2ff; color: #3730a3; }
   .nav-backdrop[hidden] { display: none; }
   @media (min-width: 768px) {
-    body:has(#logout) { --app-sidebar-width: 15rem; padding-left: var(--app-sidebar-width); }
-    body.nav-collapsed:has(#logout) { --app-sidebar-width: 4.75rem; }
-    body:has(#logout) .site-header { position: fixed; inset: 0 auto 0 0; width: var(--app-sidebar-width); border-right: 1px solid #e2e8f0; border-bottom: 0; transition: width 180ms ease; }
+    body:has(#logout) { --app-sidebar-width: 0px; padding-left: var(--app-sidebar-width); }
+    body.nav-pinned:has(#logout) { --app-sidebar-width: 15rem; }
+    body:has(#logout) .site-header {
+      position: fixed; inset: 0 auto 0 0; z-index: 44; width: 15rem; overflow-y: auto;
+      border-right: 1px solid #e2e8f0; border-bottom: 0; background: #fff;
+      transform: translateX(-100%); transition: transform 200ms cubic-bezier(.2,.8,.3,1), box-shadow 200ms;
+    }
+    body:is(.nav-pinned,.nav-open):has(#logout) .site-header { transform: translateX(0); }
+    body.nav-open:has(#logout) .site-header { box-shadow: 8px 0 32px #0f172a1c; }
+    #nav-edge {
+      position: fixed; inset: 0 auto 0 0; z-index: 43; width: 8px;
+      border: 0; padding: 0; border-radius: 0; background: transparent; box-shadow: none;
+    }
+    #nav-edge:focus-visible { width: 3px; background: #6366f1; }
+    @media (pointer: coarse) { #nav-edge { width: 16px; } }
     body:has(#logout) .header-inner { height: 100%; min-height: 0; padding: 1rem .75rem; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 1.25rem; }
     body:has(#logout) .navigation-top { justify-content: space-between; flex-direction: row-reverse; }
     body:has(#logout) .nav-toggle { display: inline-flex; }
     body:has(#logout) .primary-nav { width: 100%; margin: 0; order: 0; flex: 1; flex-direction: column; align-items: stretch; overflow: visible; }
     body:has(#logout) .primary-nav .nav-link, body:has(#logout) .primary-nav button { width: 100%; min-height: 2.75rem; justify-content: flex-start; }
     body:has(#logout) .environment-badge { margin-top: auto; }
-    body.nav-collapsed:has(#logout) .navigation-top { justify-content: center; flex-direction: column; }
-    body.nav-collapsed:has(#logout) .brand-text, body.nav-collapsed:has(#logout) .primary-nav span, body.nav-collapsed:has(#logout) .environment-badge { display: none; }
-    body.nav-collapsed:has(#logout) .primary-nav .nav-link, body.nav-collapsed:has(#logout) .primary-nav button { justify-content: center; padding-inline: .5rem; }
-    body.nav-collapsed:has(#logout) .primary-nav i { font-size: 1.1rem; }
     body:has(#logout) .site-footer { margin-left: 0; }
   }
   @media (max-width: 767px) {
